@@ -10,7 +10,7 @@
 (def default-datomic-db-name "open-sesame")
 (def schema-resource "datomic/schema.edn")
 
-(defonce conn (atom nil))
+(def conn (atom nil))
 
 (defn- getenv [k]
   (System/getenv k))

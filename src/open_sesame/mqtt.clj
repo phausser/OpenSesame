@@ -12,7 +12,7 @@
 (def default-topic "/devices/#")
 (def default-qos 0)
 
-(defonce mqtt-client (atom nil))
+(def mqtt-client (atom nil))
 
 (defn- getenv [k]
   (System/getenv k))

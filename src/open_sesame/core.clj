@@ -8,7 +8,7 @@
 
 (def default-port 3000)
 
-(defonce server (atom nil))
+(def server (atom nil))
 
 (defn- getenv [k]
   (System/getenv k))

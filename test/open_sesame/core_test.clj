@@ -67,6 +67,9 @@
       (is (= 2 @mqtt-stop-called))
       (is (= 2 @db-stop-called)))))
 
+(deftest getenv-matches-system-getenv
+  (is (= (System/getenv "PATH") (#'core/getenv "PATH"))))
+
 (deftest main-delegates-to-start
   (let [called (atom false)]
     (with-redefs [core/start! (fn [& _] (reset! called true))]
