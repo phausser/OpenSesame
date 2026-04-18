@@ -1,0 +1,28 @@
+(ns open-sesame.core
+  (:require [ring.adapter.jetty :as jetty]
+            [open-sesame.router :as router]
+            [taoensso.timbre :as log])
+  (:gen-class))
+
+(def default-port 3000)
+
+(defonce server (atom nil))
+
+(defn start! [& [port]]
+  (let [port (or port default-port)]
+    (log/info "Starting server on port" port)
+    (reset! server
+            (jetty/run-jetty #'router/app
+                             {:port  port
+                              :join? false}))
+    (log/info "Server started")))
+
+(defn stop! []
+  (when @server
+    (log/info "Stopping server")
+    (.stop @server)
+    (reset! server nil)))
+
+(defn -main [& _args]
+  (let [port (some-> (System/getenv "PORT") parse-long)]
+    (start! port)))
