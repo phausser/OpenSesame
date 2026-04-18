@@ -32,6 +32,19 @@ clojure -M:run
 PORT=8080 clojure -M:run
 ```
 
+Beim Start verbindet sich die App zusätzlich mit einem MQTT-Broker und subscribed auf `/devices/#`.
+Eingehende Nachrichten werden als JSON geparst und im Server-Log ausgegeben.
+Bei ungültigem JSON wird eine Warnung mit Roh-Payload geloggt.
+
+Optional konfigurierbar per Umgebungsvariablen:
+
+- `MQTT_BROKER_URI` (Standard: `tcp://localhost:1883`)
+- `MQTT_TOPIC` (Standard: `/devices/#`)
+- `MQTT_USERNAME` (optional)
+- `MQTT_PASSWORD` (optional)
+- `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
+- `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
+
 ### Linter ausführen
 
 ```bash
@@ -58,6 +71,7 @@ open-sesame/
 │   └── user.clj              # REPL-Helpers
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
+│   ├── mqtt.clj              # MQTT-Listener & Logging
 │   ├── router.clj            # reitit-Routing
 │   └── handler.clj           # Request-Handler
 └── .github/

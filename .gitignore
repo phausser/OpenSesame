@@ -6,3 +6,6 @@ target/
 *.jar
 .nrepl-port
 .nrepl-history
+
+/docker/mosquitto/data/
+/docker/mosquitto/log/

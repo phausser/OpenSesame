@@ -1,0 +1,101 @@
+(ns open-sesame.mqtt
+  (:require [cheshire.core :as json]
+            [clojure.string :as str]
+            [taoensso.timbre :as log])
+  (:import (java.nio.charset StandardCharsets)
+           (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient
+                                           MqttConnectOptions MqttMessage)
+           (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
+
+(def default-broker-uri "tcp://localhost:1883")
+(def default-topic "/devices/#")
+(def default-qos 0)
+
+(defonce mqtt-client (atom nil))
+
+(defn- client-id []
+  (str "open-sesame-" (System/currentTimeMillis)))
+
+(defn- message->string [^MqttMessage message]
+  (String. (.getPayload message) StandardCharsets/UTF_8))
+
+(defn- env-blank->nil [s]
+  (when-not (str/blank? s) s))
+
+(defn- parse-int [raw default-value]
+  (if-let [value (some-> raw env-blank->nil)]
+    (try
+      (Integer/parseInt value)
+      (catch Exception _
+        default-value))
+    default-value))
+
+(defn- parse-bool [raw default-value]
+  (if-let [value (some-> raw env-blank->nil str/lower-case)]
+    (contains? #{"1" "true" "yes" "on"} value)
+    default-value))
+
+(defn- bounded-qos [qos]
+  (-> qos (max 0) (min 2)))
+
+(defn- parse-json-payload [payload]
+  (try
+    {:json (json/parse-string payload true)}
+    (catch Exception ex
+      {:json-error (.getMessage ex)})))
+
+(defn start! []
+  (if @mqtt-client
+    (log/info "MQTT listener already running")
+    (let [broker-uri (or (System/getenv "MQTT_BROKER_URI") default-broker-uri)
+          topic      (or (System/getenv "MQTT_TOPIC") default-topic)
+          username   (some-> (System/getenv "MQTT_USERNAME") env-blank->nil)
+          password   (some-> (System/getenv "MQTT_PASSWORD") env-blank->nil)
+          qos        (bounded-qos (parse-int (System/getenv "MQTT_QOS") default-qos))
+          ignore-retained? (parse-bool (System/getenv "MQTT_IGNORE_RETAINED") false)
+          client     (MqttClient. broker-uri (client-id) (MemoryPersistence.))
+          options    (doto (MqttConnectOptions.)
+                       (.setAutomaticReconnect true)
+                       (.setCleanSession true))]
+      (when username
+        (.setUserName options username))
+      (when password
+        (.setPassword options (.toCharArray password)))
+      (.setCallback
+       client
+       (reify MqttCallback
+         (connectionLost [_ cause]
+           (log/error cause "MQTT connection lost"))
+         (messageArrived [_ msg-topic message]
+           (let [payload   (message->string message)
+                 retained? (.isRetained message)
+                 base-log  {:topic msg-topic
+                            :qos (.getQos message)
+                            :retained retained?}]
+             (if (and ignore-retained? retained?)
+               (log/info "MQTT retained message ignored" base-log)
+               (let [{:keys [json json-error]} (parse-json-payload payload)]
+                 (if json
+                   (log/info "MQTT message" (assoc base-log :payload json))
+                   (log/warn "MQTT payload is not valid JSON"
+                             (assoc base-log
+                                    :payload payload
+                                    :json-error json-error)))))))
+         (deliveryComplete [_ _token])))
+      (.connect client options)
+      (.subscribe client topic qos)
+      (reset! mqtt-client client)
+      (log/info "MQTT listener started"
+                {:broker-uri broker-uri
+                 :topic topic
+                 :qos qos
+                 :auth-enabled (boolean username)
+                 :ignore-retained ignore-retained?}))))
+
+(defn stop! []
+  (when-let [client @mqtt-client]
+    (when (.isConnected client)
+      (.disconnect client))
+    (.close client)
+    (reset! mqtt-client nil)
+    (log/info "MQTT listener stopped")))

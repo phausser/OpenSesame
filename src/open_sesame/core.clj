@@ -1,5 +1,6 @@
 (ns open-sesame.core
   (:require [ring.adapter.jetty :as jetty]
+            [open-sesame.mqtt :as mqtt]
             [open-sesame.router :as router]
             [taoensso.timbre :as log])
   (:gen-class))
@@ -10,6 +11,7 @@
 
 (defn start! [& [port]]
   (let [port (or port default-port)]
+    (mqtt/start!)
     (log/info "Starting server on port" port)
     (reset! server
             (jetty/run-jetty #'router/app
@@ -21,7 +23,8 @@
   (when @server
     (log/info "Stopping server")
     (.stop @server)
-    (reset! server nil)))
+    (reset! server nil))
+  (mqtt/stop!))
 
 (defn -main [& _args]
   (let [port (some-> (System/getenv "PORT") parse-long)]
