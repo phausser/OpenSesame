@@ -73,6 +73,22 @@
                            :json-error json-error)))
         :processed))))
 
+(defn- mqtt-callback [ignore-retained?]
+  (reify MqttCallback
+    (connectionLost [_ cause]
+      (log/error cause "MQTT connection lost"))
+    (messageArrived [_ msg-topic message]
+      (let [received-at (java.util.Date.)
+            payload (message->string message)]
+        (process-message!
+         {:msg-topic msg-topic
+          :qos (.getQos message)
+          :retained? (.isRetained message)
+          :payload payload
+          :ignore-retained? ignore-retained?
+          :received-at received-at})))
+    (deliveryComplete [_ _token])))
+
 (defn start! []
   (if @mqtt-client
     (log/info "MQTT listener already running")
@@ -90,22 +106,7 @@
         (.setUserName options username))
       (when password
         (.setPassword options (.toCharArray password)))
-      (.setCallback
-       client
-       (reify MqttCallback
-         (connectionLost [_ cause]
-           (log/error cause "MQTT connection lost"))
-         (messageArrived [_ msg-topic message]
-           (let [received-at (java.util.Date.)
-                 payload (message->string message)]
-             (process-message!
-              {:msg-topic msg-topic
-               :qos (.getQos message)
-               :retained? (.isRetained message)
-               :payload payload
-               :ignore-retained? ignore-retained?
-               :received-at received-at})))
-         (deliveryComplete [_ _token])))
+      (.setCallback client (mqtt-callback ignore-retained?))
       (.connect client options)
       (.subscribe client topic qos)
       (reset! mqtt-client client)

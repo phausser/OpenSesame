@@ -1,0 +1,192 @@
+(ns open-sesame.db-test
+  (:require [clojure.java.io :as io]
+            [clojure.test :refer [deftest is use-fixtures]]
+            [datomic.client.api :as d]
+            [open-sesame.db :as db])
+  (:import (java.util Date)))
+
+(use-fixtures :each
+  (fn [f]
+    (let [old @db/conn]
+      (reset! db/conn nil)
+      (try
+        (f)
+        (finally
+          (reset! db/conn old))))))
+
+(deftest getenv-matches-system-getenv
+  (is (= (System/getenv "PATH") (#'db/getenv "PATH"))))
+
+(deftest env-derived-values-use-overrides-or-defaults
+  (with-redefs [db/getenv (fn [k]
+                            (case k
+                              "DATOMIC_STORAGE_DIR" "x-dir"
+                              "DATOMIC_SYSTEM" "x-system"
+                              "DATOMIC_DB_NAME" "x-db"
+                              nil))]
+    (is (= "x-dir" (#'db/datomic-storage-dir)))
+    (is (= "x-system" (#'db/datomic-system)))
+    (is (= "x-db" (#'db/datomic-db-name))))
+
+  (with-redefs [db/getenv (constantly nil)]
+    (is (= db/default-datomic-storage-dir (#'db/datomic-storage-dir)))
+    (is (= db/default-datomic-system (#'db/datomic-system)))
+    (is (= db/default-datomic-db-name (#'db/datomic-db-name)))))
+
+(deftest ensure-storage-dir-returns-absolute-path
+  (let [dir-name (str "target/test-datomic-dir-" (random-uuid))
+        path (#'db/ensure-storage-dir! dir-name)]
+    (is (.isAbsolute (io/file path)))
+    (is (.exists (io/file path)))))
+
+(deftest load-schema-covers-present-and-missing-resource
+  (is (vector? (#'db/load-schema)))
+  (with-redefs [db/schema-resource "datomic/missing-schema.edn"]
+    (is (nil? (#'db/load-schema)))))
+
+(deftest start-initializes-with-and-without-schema-and-is-idempotent
+  (let [calls (atom [])]
+    (with-redefs [db/datomic-storage-dir (constantly ".datomic/local")
+                  db/datomic-system (constantly "open-sesame")
+                  db/datomic-db-name (constantly "open-sesame")
+                  db/ensure-storage-dir! (fn [_] "/tmp/datomic")
+                  d/client (fn [cfg]
+                             (swap! calls conj [:client cfg])
+                             :client)
+                  d/create-database (fn [client arg]
+                                      (swap! calls conj [:create client arg]))
+                  d/connect (fn [client arg]
+                              (swap! calls conj [:connect client arg])
+                              :conn)
+                  db/load-schema (constantly [{:db/ident :x}])
+                  d/transact (fn [connection tx]
+                               (swap! calls conj [:transact connection tx]))]
+      (db/start!)
+      (is (= :conn @db/conn))
+      (is (= 4 (count @calls)))))
+
+  (reset! db/conn nil)
+  (let [transact-called (atom 0)]
+    (with-redefs [db/datomic-storage-dir (constantly ".datomic/local")
+                  db/datomic-system (constantly "open-sesame")
+                  db/datomic-db-name (constantly "open-sesame")
+                  db/ensure-storage-dir! (fn [_] "/tmp/datomic")
+                  d/client (fn [_] :client)
+                  d/create-database (fn [_ _] nil)
+                  d/connect (fn [_ _] :conn)
+                  db/load-schema (constantly [])
+                  d/transact (fn [_ _] (swap! transact-called inc))]
+      (db/start!)
+      (is (zero? @transact-called))))
+
+  (let [client-called (atom false)]
+    (reset! db/conn :existing)
+    (with-redefs [d/client (fn [_]
+                             (reset! client-called true)
+                             :client)]
+      (db/start!)
+      (is (false? @client-called)))))
+
+(deftest stop-resets-connection
+  (reset! db/conn :x)
+  (db/stop!)
+  (is (nil? @db/conn)))
+
+(deftest store-mqtt-message-covers-no-conn-success-and-failure
+  (is (false? (db/store-mqtt-message! {:topic "/t"
+                                       :qos 0
+                                       :retained false
+                                       :payload "{}"})))
+
+  (reset! db/conn :conn)
+  (let [tx-seen (atom nil)
+        now (Date.)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/store-mqtt-message! {:topic "/t"
+                                          :qos 1
+                                          :retained true
+                                          :payload "{\"deviceId\":\"d1\"}"
+                                          :json-payload {:deviceId "d1"}
+                                          :json-error nil
+                                          :received-at now})))
+      (is (= "/t" (:mqtt.message/topic @tx-seen)))
+      (is (= 1 (:mqtt.message/qos @tx-seen)))
+      (is (= true (:mqtt.message/retained @tx-seen)))
+      (is (= "d1" (:mqtt.message/device-id @tx-seen)))
+      (is (= now (:mqtt.message/received-at @tx-seen)))
+      (is (string? (:mqtt.message/payload-json @tx-seen)))))
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/store-mqtt-message! {:topic "/t"
+                                          :qos nil
+                                          :retained false
+                                          :payload "{bad}"
+                                          :json-payload nil
+                                          :json-error "bad-json"})))
+      (is (= 0 (:mqtt.message/qos @tx-seen)))
+      (is (= "bad-json" (:mqtt.message/json-error @tx-seen)))))
+
+  (with-redefs [d/transact (fn [& _]
+                             (throw (ex-info "boom" {})))]
+    (is (false? (db/store-mqtt-message! {:topic "/t"
+                                         :qos 1
+                                         :retained false
+                                         :payload "{bad"})))))
+
+(deftest parse-json-safe-and-list-messages
+  (is (nil? (#'db/parse-json-safe nil)))
+  (is (= {:a 1} (#'db/parse-json-safe "{\"a\":1}")))
+  (is (= "{bad" (#'db/parse-json-safe "{bad")))
+
+  (reset! db/conn :conn)
+  (let [d1 (Date. 1000)
+        d2 (Date. 2000)]
+    (with-redefs [d/db (fn [_] :db)
+                  d/q (fn [_]
+                        [[{:mqtt.message/id "1"
+                           :mqtt.message/topic "/t1"
+                           :mqtt.message/qos 0
+                           :mqtt.message/retained false
+                           :mqtt.message/payload-raw "x"
+                           :mqtt.message/json-valid false
+                           :mqtt.message/json-error "e"
+                           :mqtt.message/received-at d1
+                           :mqtt.message/payload-json "{\"a\":1}"}
+                          d1]
+                         [{:mqtt.message/id "2"
+                           :mqtt.message/topic "/t2"
+                           :mqtt.message/qos 1
+                           :mqtt.message/retained true
+                           :mqtt.message/payload-raw "y"
+                           :mqtt.message/json-valid true
+                           :mqtt.message/json-error nil
+                           :mqtt.message/received-at d2
+                           :mqtt.message/payload-json "{bad"}
+                          d2]
+                         [{:mqtt.message/id "3"
+                           :mqtt.message/topic "/t3"
+                           :mqtt.message/qos 1
+                           :mqtt.message/retained false
+                           :mqtt.message/payload-raw "z"
+                           :mqtt.message/json-valid true
+                           :mqtt.message/json-error nil
+                           :mqtt.message/received-at (Date. 3000)}
+                          (Date. 3000)]])]
+      (let [res-min (db/list-mqtt-messages 0)
+            res-max (db/list-mqtt-messages 999)
+            res-default (db/list-mqtt-messages nil)
+            by-id (into {} (map (juxt :mqtt.message/id identity) res-max))]
+        (is (= 1 (count res-min)))
+        (is (= "3" (:mqtt.message/id (first res-min))))
+        (is (= 3 (count res-max)))
+        (is (= 3 (count res-default)))
+        (is (= "{bad" (get-in by-id ["2" :mqtt.message/payload-json])))
+        (is (nil? (get-in by-id ["3" :mqtt.message/payload-json]))))))
+
+  (reset! db/conn nil)
+  (is (= [] (db/list-mqtt-messages 10))))

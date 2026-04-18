@@ -36,3 +36,63 @@ jobs:
 
             - name: Run clj-kondo
               run: clojure -M:lint
+
+        test:
+                name: Test
+                runs-on: ubuntu-latest
+                steps:
+                        - uses: actions/checkout@v6
+
+                        - name: Set up Java
+                            uses: actions/setup-java@v5
+                            with:
+                                    distribution: temurin
+                                    java-version: 21
+
+                        - name: Set up Clojure
+                            uses: DeLaGuardo/setup-clojure@13
+                            with:
+                                    cli: latest
+
+                        - name: Cache deps
+                            uses: actions/cache@v5
+                            with:
+                                    path: |
+                                            ~/.m2/repository
+                                            ~/.gitlibs
+                                            ~/.cpcache
+                                    key: ${{ runner.os }}-deps-${{ hashFiles('deps.edn') }}
+                                    restore-keys: ${{ runner.os }}-deps-
+
+                        - name: Run tests
+                            run: clojure -M:test
+
+        coverage:
+                name: Coverage (100%)
+                runs-on: ubuntu-latest
+                steps:
+                        - uses: actions/checkout@v6
+
+                        - name: Set up Java
+                            uses: actions/setup-java@v5
+                            with:
+                                    distribution: temurin
+                                    java-version: 21
+
+                        - name: Set up Clojure
+                            uses: DeLaGuardo/setup-clojure@13
+                            with:
+                                    cli: latest
+
+                        - name: Cache deps
+                            uses: actions/cache@v5
+                            with:
+                                    path: |
+                                            ~/.m2/repository
+                                            ~/.gitlibs
+                                            ~/.cpcache
+                                    key: ${{ runner.os }}-deps-${{ hashFiles('deps.edn') }}
+                                    restore-keys: ${{ runner.os }}-deps-
+
+                        - name: Run coverage threshold
+                            run: clojure -M:coverage

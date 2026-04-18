@@ -10,8 +10,11 @@
 
 (defonce server (atom nil))
 
+(defn- getenv [k]
+  (System/getenv k))
+
 (defn- env-port []
-  (some-> (System/getenv "PORT") parse-long))
+  (some-> (getenv "PORT") parse-long))
 
 (defn start! [& [port]]
   (let [port (or port (env-port) default-port)]
