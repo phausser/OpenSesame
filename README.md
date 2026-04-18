@@ -92,6 +92,7 @@ clojure -M:lint
 | POST    | `/api/echo`   | Spiegelt den JSON-Request-Body   |
 
 Anfragen und Antworten werden automatisch als JSON serialisiert (via Muuntaja).
+Auch Fehlerantworten fuer 404/405 werden als JSON geliefert, z. B. `{"error":"not_found"}`.
 
 Beispiel:
 

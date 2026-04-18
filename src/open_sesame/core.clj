@@ -10,8 +10,11 @@
 
 (defonce server (atom nil))
 
+(defn- env-port []
+  (some-> (System/getenv "PORT") parse-long))
+
 (defn start! [& [port]]
-  (let [port (or port default-port)]
+  (let [port (or port (env-port) default-port)]
     (db/start!)
     (mqtt/start!)
     (log/info "Starting server on port" port)
@@ -30,5 +33,4 @@
   (db/stop!))
 
 (defn -main [& _args]
-  (let [port (some-> (System/getenv "PORT") parse-long)]
-    (start! port)))
+  (start!))

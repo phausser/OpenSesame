@@ -48,6 +48,31 @@
     (catch Exception ex
       {:json-error (.getMessage ex)})))
 
+(defn process-message! [{:keys [msg-topic qos retained? payload ignore-retained? received-at]}]
+  (let [base-log {:topic msg-topic
+                  :qos qos
+                  :retained retained?}]
+    (if (and ignore-retained? retained?)
+      (do
+        (log/info "MQTT retained message ignored" base-log)
+        :ignored)
+      (let [{:keys [json json-error]} (parse-json-payload payload)]
+        (db/store-mqtt-message!
+         {:topic msg-topic
+          :qos qos
+          :retained retained?
+          :payload payload
+          :json-payload json
+          :json-error json-error
+          :received-at received-at})
+        (if json
+          (log/info "MQTT message" (assoc base-log :payload json))
+          (log/warn "MQTT payload is not valid JSON"
+                    (assoc base-log
+                           :payload payload
+                           :json-error json-error)))
+        :processed))))
+
 (defn start! []
   (if @mqtt-client
     (log/info "MQTT listener already running")
@@ -71,27 +96,15 @@
          (connectionLost [_ cause]
            (log/error cause "MQTT connection lost"))
          (messageArrived [_ msg-topic message]
-           (let [payload   (message->string message)
-                 retained? (.isRetained message)
-                 base-log  {:topic msg-topic
-                            :qos (.getQos message)
-                            :retained retained?}]
-             (if (and ignore-retained? retained?)
-               (log/info "MQTT retained message ignored" base-log)
-               (let [{:keys [json json-error]} (parse-json-payload payload)]
-                 (db/store-mqtt-message!
-                  {:topic msg-topic
-                   :qos (.getQos message)
-                   :retained retained?
-                   :payload payload
-                   :json-payload json
-                   :json-error json-error})
-                 (if json
-                   (log/info "MQTT message" (assoc base-log :payload json))
-                   (log/warn "MQTT payload is not valid JSON"
-                             (assoc base-log
-                                    :payload payload
-                                    :json-error json-error)))))))
+           (let [received-at (java.util.Date.)
+                 payload (message->string message)]
+             (process-message!
+              {:msg-topic msg-topic
+               :qos (.getQos message)
+               :retained? (.isRetained message)
+               :payload payload
+               :ignore-retained? ignore-retained?
+               :received-at received-at})))
          (deliveryComplete [_ _token])))
       (.connect client options)
       (.subscribe client topic qos)

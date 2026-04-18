@@ -11,6 +11,6 @@
      ["/mqtt/messages" {:get handler/mqtt-messages}]
      ["/echo"   {:post handler/echo}]])
    (reitit/create-default-handler
-    {:not-found          (constantly {:status 404 :body "Not found"})
-     :method-not-allowed (constantly {:status 405 :body "Method not allowed"})})
+    {:not-found          (constantly {:status 404 :body {:error "not_found"}})
+     :method-not-allowed (constantly {:status 405 :body {:error "method_not_allowed"}})})
    {:middleware [muuntaja/wrap-format]}))

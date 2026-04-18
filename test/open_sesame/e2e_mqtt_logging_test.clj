@@ -1,6 +1,8 @@
 (ns open-sesame.e2e-mqtt-logging-test
-  (:require [clojure.test :refer [deftest is run-tests]]
+  (:require [clojure.set :as set]
+            [clojure.test :refer [deftest is run-tests]]
             [open-sesame.core :as core]
+            [open-sesame.db :as db]
             [open-sesame.mqtt :as mqtt]
             [taoensso.timbre :as log])
   (:import (io.moquette.broker Server)
@@ -24,12 +26,13 @@
     (.startServer broker props)
     broker))
 
-(defn- publish-json! [broker-uri topic client-id payload]
+(defn- publish-json! [broker-uri topic client-id payload retained?]
   (let [client (MqttClient. broker-uri client-id (MemoryPersistence.))
         options (doto (MqttConnectOptions.)
                   (.setCleanSession true))
         message (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))]
     (.setQos message 0)
+    (.setRetained message retained?)
     (.connect client options)
     (try
       (.publish client topic message)
@@ -77,35 +80,68 @@
                         "MQTT_IGNORE_RETAINED" "false"
                         nil))]
         (core/start! http-port)
-        (doseq [idx (range 1 11)]
-          (let [device-id (str "device-" idx)
-                topic (str topic-base "/" device-id)
-                payload (str "{\"deviceId\":\"" device-id "\",\"temperature\":" (+ 20 idx) "}")]
-            (publish-json! broker-uri topic (str "publisher-" idx) payload))))
+        (let [before-count (count (db/list-mqtt-messages 500))]
+          (doseq [idx (range 1 11)]
+            (let [device-id (str "device-" idx)
+                  topic (str topic-base "/" device-id)
+                  payload (str "{\"deviceId\":\"" device-id "\",\"temperature\":" (+ 20 idx) "}")]
+              (publish-json! broker-uri topic (str "publisher-" idx) payload false)))
 
-      (is (wait-until
-           #(>= (count (filter (fn [entry]
-                                 (= "MQTT message" (first entry)))
-                               @log-events))
-                10)
-           5000)
-          "Expected 10 MQTT message logs within timeout")
+          (is (wait-until
+               #(>= (count (filter (fn [entry]
+                                     (= "MQTT message" (first entry)))
+                                   @log-events))
+                    10)
+               5000)
+              "Expected 10 MQTT message logs within timeout")
 
-      (let [mqtt-log-entries (filter (fn [entry]
-                                       (= "MQTT message" (first entry)))
-                                     @log-events)
-            device-ids (set (map (fn [entry]
-                                   (get-in entry [1 :payload :deviceId]))
-                                 mqtt-log-entries))]
-        (is (= 10 (count mqtt-log-entries)) "Expected exactly 10 MQTT message log entries")
-        (is (= (set (map #(str "device-" %) (range 1 11)))
-               device-ids)
-            "Expected all 10 device IDs in logged payloads"))
+          (is (wait-until
+               #(>= (- (count (db/list-mqtt-messages 500)) before-count) 10)
+               5000)
+              "Expected 10 persisted MQTT messages within timeout"))
+
+        (let [mqtt-log-entries (filter (fn [entry]
+                                         (= "MQTT message" (first entry)))
+                                       @log-events)
+              device-ids (set (map (fn [entry]
+                                     (get-in entry [1 :payload :deviceId]))
+                                   mqtt-log-entries))
+              persisted-messages (db/list-mqtt-messages 500)
+              persisted-device-ids (set (keep :mqtt.message/device-id persisted-messages))
+              expected-device-ids (set (map #(str "device-" %) (range 1 11)))]
+          (is (= 10 (count mqtt-log-entries)) "Expected exactly 10 MQTT message log entries")
+          (is (= expected-device-ids
+                 device-ids)
+              "Expected all 10 device IDs in logged payloads")
+          (is (set/subset? expected-device-ids persisted-device-ids)
+              "Expected all 10 device IDs to be persisted")
+          (is (every? (fn [message]
+                        (contains? message :mqtt.message/received-at))
+                      (filter (fn [message]
+                                (contains? expected-device-ids (:mqtt.message/device-id message)))
+                              persisted-messages))
+              "Expected persisted messages to include received-at timestamp")))
 
       (finally
         (core/stop!)
         (.stopServer broker)
         (alter-var-root #'log/*config* (constantly original-config))))))
+
+(deftest processing-ignores-retained-messages-when-enabled
+  (let [store-calls (atom 0)
+        result (with-redefs [db/store-mqtt-message!
+                             (fn [_]
+                               (swap! store-calls inc)
+                               true)]
+                 (mqtt/process-message!
+                  {:msg-topic "/devices/retained-device"
+                   :qos 0
+                   :retained? true
+                   :payload "{\"deviceId\":\"retained-device\"}"
+                   :ignore-retained? true
+                   :received-at (java.util.Date.)}))]
+    (is (= :ignored result) "Expected retained message to be ignored")
+    (is (zero? @store-calls) "Expected ignored retained message to skip persistence")))
 
 (defn -main [& _args]
   (let [{:keys [fail error]} (run-tests 'open-sesame.e2e-mqtt-logging-test)]
