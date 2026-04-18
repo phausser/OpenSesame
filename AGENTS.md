@@ -55,4 +55,6 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Standard-Port ist 3000, optional ueber PORT.
 - MQTT-Default-Broker: tcp://localhost:1883
 - MQTT-Default-Topic: /devices/#
-- Datomic-Default-URI: datomic:mem://open-sesame
+- Datomic-Local-Storage: .datomic/local
+- Datomic-Default-System: open-sesame
+- Datomic-Default-DB-Name: open-sesame

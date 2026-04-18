@@ -7,7 +7,7 @@
         metosin/muuntaja          {:mvn/version "0.6.10"}
         com.taoensso/timbre       {:mvn/version "6.6.1"}
         cheshire/cheshire         {:mvn/version "5.13.0"}
-        com.datomic/peer          {:mvn/version "1.0.7075"}
+       com.datomic/local         {:mvn/version "1.0.285"}
         org.eclipse.paho/org.eclipse.paho.client.mqttv3 {:mvn/version "1.2.5"}}
 
  :aliases

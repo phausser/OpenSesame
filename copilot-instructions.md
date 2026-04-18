@@ -48,7 +48,7 @@ API-Routen liegen unter /api.
 - QoS-Werte auf 0..2 begrenzen.
 
 ## Datomic-Regeln
-- Lokale Datomic-Konfiguration ueber DATOMIC_URI (Default: datomic:mem://open-sesame).
+- Lokale Datomic-Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
 - Schema liegt in resources/datomic/schema.edn und wird beim Start transacted.
 - MQTT-Nachrichten werden robust persistiert; Persistenzfehler duerfen den Listener nicht abstuerzen lassen.
 - Bei neuen persistierten Feldern immer Schema und README gemeinsam aktualisieren.

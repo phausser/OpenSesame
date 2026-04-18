@@ -45,7 +45,9 @@ Optional konfigurierbar per Umgebungsvariablen:
 - `MQTT_PASSWORD` (optional)
 - `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
 - `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
-- `DATOMIC_URI` (Standard: `datomic:mem://open-sesame`)
+- `DATOMIC_STORAGE_DIR` (Standard: `.datomic/local`)
+- `DATOMIC_SYSTEM` (Standard: `open-sesame`)
+- `DATOMIC_DB_NAME` (Standard: `open-sesame`)
 
 ## Datomic-Persistenz
 
@@ -58,8 +60,20 @@ und persistiert pro MQTT-Nachricht unter anderem:
 - JSON-Validitätsstatus und eventuelle Parse-Fehlermeldung
 - Empfangszeitpunkt
 
-Für lokale Entwicklung ist der In-Memory-URI `datomic:mem://open-sesame` als Standard gesetzt.
-Wenn du eine andere lokale Datomic-Instanz verwenden willst, setze `DATOMIC_URI` entsprechend.
+Standardmäßig verwendet die App Datomic Local mit einem persistenten Verzeichnis unter `.datomic/local`.
+Dadurch bleiben gespeicherte MQTT-Nachrichten über App-Neustarts hinweg erhalten.
+
+Wenn du Ort oder Name der Datenbank ändern willst, setze:
+
+- `DATOMIC_STORAGE_DIR` fuer den lokalen Speicherpfad
+- `DATOMIC_SYSTEM` fuer den Datomic-Local-Systemnamen
+- `DATOMIC_DB_NAME` fuer den Datenbanknamen
+
+Beispiel:
+
+```bash
+DATOMIC_STORAGE_DIR=.datomic/prod DATOMIC_DB_NAME=open-sesame-prod clojure -M:run
+```
 
 ### Linter ausführen
 

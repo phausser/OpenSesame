@@ -1,3 +1,5 @@
+.vscode/
+
 .cpcache/
 .clj-kondo/
 .lsp/
@@ -9,3 +11,5 @@ target/
 
 /docker/mosquitto/data/
 /docker/mosquitto/log/
+
+.datomic/

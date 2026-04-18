@@ -2,10 +2,12 @@
   (:require [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [datomic.api :as d]
+            [datomic.client.api :as d]
             [taoensso.timbre :as log]))
 
-(def default-datomic-uri "datomic:mem://open-sesame")
+(def default-datomic-storage-dir ".datomic/local")
+(def default-datomic-system "open-sesame")
+(def default-datomic-db-name "open-sesame")
 (def schema-resource "datomic/schema.edn")
 
 (defonce conn (atom nil))
@@ -13,8 +15,20 @@
 (defn- getenv [k]
   (System/getenv k))
 
-(defn- datomic-uri []
-  (or (getenv "DATOMIC_URI") default-datomic-uri))
+(defn- datomic-storage-dir []
+  (or (getenv "DATOMIC_STORAGE_DIR") default-datomic-storage-dir))
+
+(defn- datomic-system []
+  (or (getenv "DATOMIC_SYSTEM") default-datomic-system))
+
+(defn- datomic-db-name []
+  (or (getenv "DATOMIC_DB_NAME") default-datomic-db-name))
+
+(defn- ensure-storage-dir! [storage-dir]
+  (let [dir (io/file storage-dir)]
+    (when-not (.exists dir)
+      (.mkdirs dir))
+    (.getAbsolutePath dir)))
 
 (defn- load-schema []
   (when-let [resource (io/resource schema-resource)]
@@ -23,15 +37,25 @@
 (defn start! []
   (if @conn
     (log/info "Datomic already initialized")
-    (let [uri (datomic-uri)]
-      (d/create-database uri)
-      (let [connection (d/connect uri)
-            schema (load-schema)]
-        (when (seq schema)
-          @(d/transact connection schema))
-        (reset! conn connection)
-        (log/info "Datomic initialized"
-                  {:uri uri :schema-loaded (boolean (seq schema))})))))
+    (let [storage-dir (datomic-storage-dir)
+          system (datomic-system)
+          db-name (datomic-db-name)
+          storage-dir-abs (ensure-storage-dir! storage-dir)
+          client (d/client {:server-type :datomic-local
+                            :system system
+                            :storage-dir storage-dir-abs})
+          _ (d/create-database client {:db-name db-name})
+          connection (d/connect client {:db-name db-name})
+          schema (load-schema)]
+      (when (seq schema)
+        (d/transact connection {:tx-data schema}))
+      (reset! conn connection)
+      (log/info "Datomic initialized"
+                {:server-type :datomic-local
+                 :storage-dir storage-dir-abs
+                 :system system
+                 :db-name db-name
+                 :schema-loaded (boolean (seq schema))}))))
 
 (defn stop! []
   (when @conn
@@ -53,7 +77,7 @@
                                                       (str (:deviceId json-payload)))
                json-error (assoc :mqtt.message/json-error json-error))]
       (try
-        @(d/transact connection [tx])
+        (d/transact connection {:tx-data [tx]})
         true
         (catch Exception ex
           (log/error ex "Failed to store MQTT message in Datomic" {:topic topic})
