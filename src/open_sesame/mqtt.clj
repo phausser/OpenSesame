@@ -1,6 +1,7 @@
 (ns open-sesame.mqtt
   (:require [cheshire.core :as json]
             [clojure.string :as str]
+            [open-sesame.db :as db]
             [taoensso.timbre :as log])
   (:import (java.nio.charset StandardCharsets)
            (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient
@@ -78,6 +79,13 @@
              (if (and ignore-retained? retained?)
                (log/info "MQTT retained message ignored" base-log)
                (let [{:keys [json json-error]} (parse-json-payload payload)]
+                 (db/store-mqtt-message!
+                  {:topic msg-topic
+                   :qos (.getQos message)
+                   :retained retained?
+                   :payload payload
+                   :json-payload json
+                   :json-error json-error})
                  (if json
                    (log/info "MQTT message" (assoc base-log :payload json))
                    (log/warn "MQTT payload is not valid JSON"

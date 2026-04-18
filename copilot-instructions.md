@@ -14,12 +14,14 @@ API-Routen liegen unter /api.
 - taoensso/timbre (Logging)
 - cheshire (JSON)
 - Eclipse Paho MQTT Client
+- Datomic Peer (lokale Persistenz)
 
 ## Wichtige Befehle
 - REPL: clojure -M:dev:nrepl
 - App starten: clojure -M:run
 - App mit Port: PORT=8080 clojure -M:run
 - Lint: clojure -M:lint
+- E2E-Test: clojure -M:test
 
 ## Code-Konventionen
 - Bestehende Namespace-Struktur beibehalten (open-sesame.*).
@@ -29,6 +31,7 @@ API-Routen liegen unter /api.
 - Routing-Aenderungen in open-sesame.router vornehmen.
 - Server-Lifecycle bleibt in open-sesame.core.
 - MQTT-spezifische Logik bleibt in open-sesame.mqtt.
+- Datomic-spezifische Logik bleibt in open-sesame.db.
 - Kebab-case fuer Funktionsnamen, konsistente Clojure-Formatierung.
 
 ## API-Regeln
@@ -43,6 +46,12 @@ API-Routen liegen unter /api.
 - Keine Secrets im Klartext loggen.
 - Ungueltige Payloads robust behandeln und als Warnung loggen.
 - QoS-Werte auf 0..2 begrenzen.
+
+## Datomic-Regeln
+- Lokale Datomic-Konfiguration ueber DATOMIC_URI (Default: datomic:mem://open-sesame).
+- Schema liegt in resources/datomic/schema.edn und wird beim Start transacted.
+- MQTT-Nachrichten werden robust persistiert; Persistenzfehler duerfen den Listener nicht abstuerzen lassen.
+- Bei neuen persistierten Feldern immer Schema und README gemeinsam aktualisieren.
 
 ## Qualitaet und Sicherheit
 - Vor Abschluss mindestens Lint sauber halten.

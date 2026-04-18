@@ -1,5 +1,6 @@
 (ns open-sesame.core
   (:require [ring.adapter.jetty :as jetty]
+            [open-sesame.db :as db]
             [open-sesame.mqtt :as mqtt]
             [open-sesame.router :as router]
             [taoensso.timbre :as log])
@@ -11,6 +12,7 @@
 
 (defn start! [& [port]]
   (let [port (or port default-port)]
+    (db/start!)
     (mqtt/start!)
     (log/info "Starting server on port" port)
     (reset! server
@@ -24,7 +26,8 @@
     (log/info "Stopping server")
     (.stop @server)
     (reset! server nil))
-  (mqtt/stop!))
+  (mqtt/stop!)
+  (db/stop!))
 
 (defn -main [& _args]
   (let [port (some-> (System/getenv "PORT") parse-long)]

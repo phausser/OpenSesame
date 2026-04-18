@@ -9,13 +9,16 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - JSON via Muuntaja
 - MQTT-Listener mit Paho
 - Logging mit Timbre
+- Lokale Datomic-Persistenz fuer MQTT-Nachrichten
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
 - src/open_sesame/router.clj: API-Routen und Middleware
 - src/open_sesame/handler.clj: Request-Handler
 - src/open_sesame/mqtt.clj: MQTT-Verbindung, Subscription, Payload-Verarbeitung
+- src/open_sesame/db.clj: Datomic-Initialisierung, Schema-Transact, Persistenz
 - dev/user.clj: REPL-Helfer
+- resources/datomic/schema.edn: Datomic-Schema
 
 ## Arbeitsprinzipien
 - Aenderungen auf den angefragten Scope begrenzen.
@@ -29,6 +32,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Route in router ergaenzen, Handler in handler implementieren, README aktualisieren.
 - MQTT-Features:
   Robust gegenueber ungueltigen Payloads und Broker-Unterbrechungen.
+- Datomic-Features:
+  Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
 - Konfiguration:
   Bevorzugt ueber Umgebungsvariablen statt hardcodierter Werte.
 - Fehlerbehandlung:
@@ -38,6 +43,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - clojure -M:lint ausfuehren
 - Startpfad kurz pruefen (clojure -M:run)
 - Bei API-Aenderungen Endpunkte manuell testen
+- Bei Persistenz-Aenderungen Datomic-Start und Schema-Transact pruefen
 - Dokumentation bei Verhaltensaenderungen anpassen
 
 ## Nicht-Ziele
@@ -49,3 +55,4 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Standard-Port ist 3000, optional ueber PORT.
 - MQTT-Default-Broker: tcp://localhost:1883
 - MQTT-Default-Topic: /devices/#
+- Datomic-Default-URI: datomic:mem://open-sesame

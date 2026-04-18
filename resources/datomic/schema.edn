@@ -1,0 +1,60 @@
+[{:db/ident :mqtt.message/id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/unique :db.unique/identity
+  :db/doc "Eindeutige ID einer MQTT-Nachricht"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/topic
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "MQTT-Topic der Nachricht"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/qos
+  :db/valueType :db.type/long
+  :db/cardinality :db.cardinality/one
+  :db/doc "QoS-Level"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/retained
+  :db/valueType :db.type/boolean
+  :db/cardinality :db.cardinality/one
+  :db/doc "Retained-Flag der MQTT-Nachricht"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/payload-raw
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Rohes Payload als String"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/payload-json
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Payload als normalisiertes JSON"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/device-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Optional extrahierte deviceId"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/json-valid
+  :db/valueType :db.type/boolean
+  :db/cardinality :db.cardinality/one
+  :db/doc "Kennzeichen, ob Payload valide JSON war"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/json-error
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Fehlermeldung bei ungueltigem JSON"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :mqtt.message/received-at
+  :db/valueType :db.type/instant
+  :db/cardinality :db.cardinality/one
+  :db/doc "Zeitpunkt des Empfangs"
+  :db.install/_attribute :db.part/db}]

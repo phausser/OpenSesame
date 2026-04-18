@@ -35,6 +35,7 @@ PORT=8080 clojure -M:run
 Beim Start verbindet sich die App zusätzlich mit einem MQTT-Broker und subscribed auf `/devices/#`.
 Eingehende Nachrichten werden als JSON geparst und im Server-Log ausgegeben.
 Bei ungültigem JSON wird eine Warnung mit Roh-Payload geloggt.
+Zusätzlich werden MQTT-Nachrichten in einer lokalen Datomic-Datenbank gespeichert.
 
 Optional konfigurierbar per Umgebungsvariablen:
 
@@ -44,6 +45,21 @@ Optional konfigurierbar per Umgebungsvariablen:
 - `MQTT_PASSWORD` (optional)
 - `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
 - `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
+- `DATOMIC_URI` (Standard: `datomic:mem://open-sesame`)
+
+## Datomic-Persistenz
+
+Die Anwendung initialisiert beim Start automatisch Datomic, lädt das Schema aus `resources/datomic/schema.edn`
+und persistiert pro MQTT-Nachricht unter anderem:
+
+- Topic, QoS und Retained-Flag
+- Roh-Payload und (falls verfügbar) normalisiertes JSON
+- extrahierte `deviceId` (falls im Payload vorhanden)
+- JSON-Validitätsstatus und eventuelle Parse-Fehlermeldung
+- Empfangszeitpunkt
+
+Für lokale Entwicklung ist der In-Memory-URI `datomic:mem://open-sesame` als Standard gesetzt.
+Wenn du eine andere lokale Datomic-Instanz verwenden willst, setze `DATOMIC_URI` entsprechend.
 
 ### Linter ausführen
 
@@ -71,9 +87,13 @@ open-sesame/
 │   └── user.clj              # REPL-Helpers
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
+│   ├── db.clj                # Datomic-Lifecycle & MQTT-Persistenz
 │   ├── mqtt.clj              # MQTT-Listener & Logging
 │   ├── router.clj            # reitit-Routing
 │   └── handler.clj           # Request-Handler
+├── resources/
+│   └── datomic/
+│       └── schema.edn        # Datomic-Schema fuer MQTT-Nachrichten
 └── .github/
     ├── dependabot.yml        # Automatische Dependency-Updates
     └── workflows/
