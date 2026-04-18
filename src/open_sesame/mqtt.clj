@@ -13,6 +13,9 @@
 
 (defonce mqtt-client (atom nil))
 
+(defn- getenv [k]
+  (System/getenv k))
+
 (defn- client-id []
   (str "open-sesame-" (System/currentTimeMillis)))
 
@@ -47,12 +50,12 @@
 (defn start! []
   (if @mqtt-client
     (log/info "MQTT listener already running")
-    (let [broker-uri (or (System/getenv "MQTT_BROKER_URI") default-broker-uri)
-          topic      (or (System/getenv "MQTT_TOPIC") default-topic)
-          username   (some-> (System/getenv "MQTT_USERNAME") env-blank->nil)
-          password   (some-> (System/getenv "MQTT_PASSWORD") env-blank->nil)
-          qos        (bounded-qos (parse-int (System/getenv "MQTT_QOS") default-qos))
-          ignore-retained? (parse-bool (System/getenv "MQTT_IGNORE_RETAINED") false)
+    (let [broker-uri (or (getenv "MQTT_BROKER_URI") default-broker-uri)
+          topic      (or (getenv "MQTT_TOPIC") default-topic)
+          username   (some-> (getenv "MQTT_USERNAME") env-blank->nil)
+          password   (some-> (getenv "MQTT_PASSWORD") env-blank->nil)
+          qos        (bounded-qos (parse-int (getenv "MQTT_QOS") default-qos))
+          ignore-retained? (parse-bool (getenv "MQTT_IGNORE_RETAINED") false)
           client     (MqttClient. broker-uri (client-id) (MemoryPersistence.))
           options    (doto (MqttConnectOptions.)
                        (.setAutomaticReconnect true)

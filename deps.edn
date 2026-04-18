@@ -19,5 +19,9 @@
   :nrepl {:main-opts ["-m" "nrepl.cmdline"
                       "--middleware" "[cider.nrepl/cider-middleware]"]}
 
+  :test {:extra-paths ["test"]
+         :extra-deps  {io.moquette/moquette-broker {:mvn/version "0.17"}}
+         :main-opts   ["-m" "open-sesame.e2e-mqtt-logging-test"]}
+
   :lint {:extra-deps {clj-kondo/clj-kondo {:mvn/version "2024.11.14"}}
          :main-opts  ["-m" "clj-kondo.main" "--lint" "src"]}}}
