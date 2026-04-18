@@ -8,6 +8,7 @@
    (reitit/router
     ["/api"
      ["/health" {:get handler/health}]
+     ["/mqtt/messages" {:get handler/mqtt-messages}]
      ["/echo"   {:post handler/echo}]])
    (reitit/create-default-handler
     {:not-found          (constantly {:status 404 :body "Not found"})

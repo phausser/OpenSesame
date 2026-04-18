@@ -88,9 +88,16 @@ clojure -M:lint
 | Methode | Pfad          | Beschreibung                     |
 |---------|---------------|----------------------------------|
 | GET     | `/api/health` | Gibt `{"status": "ok"}` zurück   |
+| GET     | `/api/mqtt/messages` | Liefert persistierte MQTT-Nachrichten (optional `?limit=50`) |
 | POST    | `/api/echo`   | Spiegelt den JSON-Request-Body   |
 
 Anfragen und Antworten werden automatisch als JSON serialisiert (via Muuntaja).
+
+Beispiel:
+
+```bash
+curl "http://localhost:3000/api/mqtt/messages?limit=10"
+```
 
 ## Projektstruktur
 

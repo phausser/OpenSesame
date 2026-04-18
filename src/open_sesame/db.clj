@@ -85,3 +85,38 @@
     (do
       (log/warn "Skipping MQTT persistence because Datomic is not initialized")
       false)))
+
+(defn- parse-json-safe [raw]
+  (when raw
+    (try
+      (json/parse-string raw true)
+      (catch Exception _
+        raw))))
+
+(defn list-mqtt-messages [limit]
+  (if-let [connection @conn]
+    (let [safe-limit (-> (or limit 50) (max 1) (min 500))
+          rows (d/q {:query '[:find
+                              (pull ?e [:mqtt.message/id
+                                        :mqtt.message/topic
+                                        :mqtt.message/qos
+                                        :mqtt.message/retained
+                                        :mqtt.message/payload-raw
+                                        :mqtt.message/payload-json
+                                        :mqtt.message/device-id
+                                        :mqtt.message/json-valid
+                                        :mqtt.message/json-error
+                                        :mqtt.message/received-at])
+                              ?received-at
+                              :in $
+                              :where
+                              [?e :mqtt.message/received-at ?received-at]]
+                     :args [(d/db connection)]})]
+      (->> rows
+           (sort-by (fn [[_ received-at]] (.getTime ^java.util.Date received-at)) >)
+           (take safe-limit)
+           (mapv (fn [[entity _]]
+                   (cond-> entity
+                     (:mqtt.message/payload-json entity)
+                     (update :mqtt.message/payload-json parse-json-safe))))))
+    []))

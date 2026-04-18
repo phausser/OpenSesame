@@ -3,6 +3,11 @@
 ## Zweck
 Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in diesem Repository.
 
+## Leitidee
+- Kleine, nachvollziehbare Aenderungen mit klarem Nutzen.
+- Stabilitaet vor Cleverness.
+- Bestehende Architektur und Patterns respektieren.
+
 ## Projektueberblick
 - HTTP-Server mit Ring/Jetty
 - Routing mit reitit
@@ -27,6 +32,12 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Keine unnoetigen Dateiverschiebungen oder grossflaechigen Umbenennungen.
 - Keine sensiblen Daten in Code, Logs oder Doku aufnehmen.
 
+## Standardablauf fuer Aenderungen
+- Relevante Dateien kurz sichten und bestehende Patterns uebernehmen.
+- Implementierung im kleinsten sinnvollen Scope.
+- Betroffene Stellen lokal validieren (Lint, Startpfad, Tests je nach Aenderung).
+- Doku synchron zur Verhaltensaenderung aktualisieren.
+
 ## Implementierungsrichtlinien
 - Neue API-Features:
   Route in router ergaenzen, Handler in handler implementieren, README aktualisieren.
@@ -38,6 +49,12 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Bevorzugt ueber Umgebungsvariablen statt hardcodierter Werte.
 - Fehlerbehandlung:
   Klare Logmeldungen und stabile Fallbacks verwenden.
+
+## Konkrete Guardrails
+- Keine Einfuehrung neuer Frameworks ohne expliziten Auftrag.
+- Keine API-Inkompatibilitaet ohne klare Anforderung.
+- Keine stillen Aenderungen an Default-Werten ohne Doku-Anpassung.
+- Keine weitreichenden Refactorings als Nebenprodukt eines kleinen Tasks.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren

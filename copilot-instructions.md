@@ -1,20 +1,23 @@
 # Copilot Instructions
 
+## Ziel
+Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und konsistent umzusetzen.
+
 ## Projektkontext
-Dieses Repository ist ein Clojure-Backend auf Basis von Ring, reitit und Muuntaja.
-Die Anwendung startet einen HTTP-Server und parallel einen MQTT-Listener.
-Hauptnamespace: open-sesame.core.
-API-Routen liegen unter /api.
+- Clojure-Backend mit Ring/Jetty, reitit und Muuntaja
+- HTTP-API unter /api
+- MQTT-Listener mit lokaler Datomic-Persistenz
+- Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
 - Clojure 1.12
 - ring-core, ring-jetty-adapter
 - metosin/reitit-ring
 - metosin/muuntaja
-- taoensso/timbre (Logging)
-- cheshire (JSON)
+- taoensso/timbre
+- cheshire
 - Eclipse Paho MQTT Client
-- Datomic Peer (lokale Persistenz)
+- Datomic Peer (lokal)
 
 ## Wichtige Befehle
 - REPL: clojure -M:dev:nrepl
@@ -23,43 +26,47 @@ API-Routen liegen unter /api.
 - Lint: clojure -M:lint
 - E2E-Test: clojure -M:test
 
-## Code-Konventionen
-- Bestehende Namespace-Struktur beibehalten (open-sesame.*).
+## Struktur und Verantwortlichkeiten
+- Routing nur in open-sesame.router pflegen.
+- HTTP-Handler nur in open-sesame.handler erweitern.
+- Server-Lifecycle in open-sesame.core belassen.
+- MQTT-Logik in open-sesame.mqtt kapseln.
+- Datomic-Logik in open-sesame.db kapseln.
+- Bestehende Namespace-Struktur (open-sesame.*) beibehalten.
+
+## Implementierungsregeln
+- Aenderungen auf den angefragten Scope begrenzen.
 - Funktionen klein und fokussiert halten.
-- Keine unnoetigen Refactorings ausserhalb des eigentlichen Tasks.
-- Oeffentliche Handler bleiben in open-sesame.handler.
-- Routing-Aenderungen in open-sesame.router vornehmen.
-- Server-Lifecycle bleibt in open-sesame.core.
-- MQTT-spezifische Logik bleibt in open-sesame.mqtt.
-- Datomic-spezifische Logik bleibt in open-sesame.db.
-- Kebab-case fuer Funktionsnamen, konsistente Clojure-Formatierung.
+- Keine grossen Refactorings ohne klaren Auftrag.
+- Konfiguration bevorzugt ueber Umgebungsvariablen statt Hardcoding.
+- Keine sensitiven Informationen in Code, Logs oder Dokumentation aufnehmen.
 
-## API-Regeln
-- Neue Endpunkte unter /api in router ergaenzen.
-- Handler sollen Ring-Responses mit status und body liefern.
-- JSON-Parsing/Encoding ueber Muuntaja-Middleware laufen lassen.
-- Bei API-Aenderungen README-Endpunkttabelle aktualisieren.
+## API-Richtlinien
+- Neue Endpunkte in open-sesame.router registrieren und in open-sesame.handler implementieren.
+- Handler liefern konsistente Ring-Responses mit :status und :body.
+- JSON-Parsing und Encoding ueber Muuntaja-Middleware laufen lassen.
+- Bei API-Aenderungen README-Endpunkte aktualisieren.
 
-## MQTT-Regeln
-- Unterstuetzte Umgebungsvariablen:
-  MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED.
-- Keine Secrets im Klartext loggen.
+## MQTT-Richtlinien
+- Unterstuetzte Variablen: MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED.
+- QoS strikt auf 0..2 begrenzen.
 - Ungueltige Payloads robust behandeln und als Warnung loggen.
-- QoS-Werte auf 0..2 begrenzen.
+- Broker-Unterbrechungen als erwartbaren Fehlerfall behandeln.
 
-## Datomic-Regeln
-- Lokale Datomic-Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
-- Schema liegt in resources/datomic/schema.edn und wird beim Start transacted.
-- MQTT-Nachrichten werden robust persistiert; Persistenzfehler duerfen den Listener nicht abstuerzen lassen.
-- Bei neuen persistierten Feldern immer Schema und README gemeinsam aktualisieren.
+## Datomic-Richtlinien
+- Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
+- Schema in resources/datomic/schema.edn pflegen und beim Start transacten.
+- Persistenzfehler duerfen den MQTT-Listener nicht abstuerzen lassen.
+- Bei neuen Feldern immer Schema und README gemeinsam aktualisieren.
 
-## Qualitaet und Sicherheit
-- Vor Abschluss mindestens Lint sauber halten.
-- Fehlerfaelle (ungueltiger Input, fehlende Daten, externe Verbindungsprobleme) explizit beruecksichtigen.
-- Logging hilfreich, aber ohne sensible Daten.
-- Aenderungen klein halten und auf Regressionen achten.
+## Validierung vor Abschluss
+- clojure -M:lint erfolgreich ausfuehren.
+- Startpfad mit clojure -M:run kurz pruefen.
+- Bei API-Aenderungen Endpunkte manuell testen.
+- Bei Persistenz-Aenderungen Datomic-Start plus Schema-Transact pruefen.
+- Dokumentation bei Verhaltensaenderungen aktualisieren.
 
 ## Dependency-Aenderungen
-- Dependencies nur ueber deps.edn aendern.
-- Versionen bewusst und minimal anpassen.
-- Bei Dependency-Updates auf Kompatibilitaet mit bestehendem Start- und Lint-Workflow achten.
+- Dependencies nur in deps.edn aendern.
+- Versionen gezielt und minimal anpassen.
+- Nach Updates Lint- und Start-Workflow pruefen.
