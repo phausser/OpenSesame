@@ -17,6 +17,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Lokale Datomic-Persistenz fuer MQTT-Nachrichten
 - MVP Schritt 1 aktiv: NFC-Topic-Vertrag und Event-Validierung im MQTT-Ingest
 - MVP Schritt 2 aktiv: Access-Whitelist in Datomic fuer Device/Tag-Autorisierung
+- MVP Schritt 4 aktiv: Door-Command-Publish bei allow-Entscheidungen
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -47,6 +48,12 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Robust gegenueber ungueltigen Payloads und Broker-Unterbrechungen.
 - NFC-Events (Schritt 1):
   Nur devices/{device-id}/events/nfc fachlich validieren; tag_id (nicht-leerer String) und timestamp (ISO-8601 oder Epoch-Millis) pruefen; ungueltige Events als rejected loggen.
+- Door-Commands (Schritt 4):
+  Nur bei allow auf devices/{device-id}/commands/door publishen.
+  Payload auf action=open, correlation_id und decided_at begrenzen.
+  decided_at als ISO-8601 halten, correlation_id als UUID erzeugen.
+  Publish in Schritt 4 mit QoS 2 und begrenztem Retry/Fallback umsetzen; Fehler nur loggen, Listener stabil halten.
+  Schritt 4 bewusst ohne persistentes Audit-Modell halten; Audit-Ausbau folgt erst in Schritt 5.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
   Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
@@ -63,6 +70,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Keine stillen Aenderungen an Default-Werten ohne Doku-Anpassung.
 - Keine weitreichenden Refactorings als Nebenprodukt eines kleinen Tasks.
 - Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
+- Keine Vermischung von Schritt 4 und Schritt 5: in Schritt 4 kein vollstaendiges Audit-/Command-Log-Schema vorziehen.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren
@@ -73,6 +81,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer clojure -M:coverage ein frisches DATOMIC_STORAGE_DIR verwenden, um Datomic-.lock-Konflikte zu vermeiden.
 - Coverage-Ziel: 100% Forms und 100% Lines.
 - Fuer Schritt-2-Aenderungen Tests fuer Treffer/Nicht-Treffer/inaktive Regel sicherstellen.
+- Fuer Schritt-4-Aenderungen Tests fuer allow -> publish, deny -> kein publish und Retry/Fallback sicherstellen.
+- Fuer Schritt-4-Aenderungen einen Embedded-Broker-Test fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.

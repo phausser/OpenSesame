@@ -8,6 +8,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - HTTP-API unter /api
 - MQTT-Listener mit lokaler Datomic-Persistenz
 - Access-Whitelist in Datomic (Schritt 2) fuer Device/Tag-Autorisierung
+- Door-Command-Publish in MQTT (Schritt 4) fuer allow-Entscheidungen
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -57,6 +58,12 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - NFC-Contract fuer Schritt 1 respektieren: devices/{device-id}/events/nfc (optional mit fuehrendem /).
 - NFC-Payload validieren: tag_id als nicht-leerer String, timestamp als ISO-8601 oder Epoch-Millis.
 - Ungueltige NFC-Events als rejected loggen; in Schritt 1 keine separate NFC-Persistenz einführen.
+- Fuer Schritt 4 bei allow auf devices/{device-id}/commands/door publizieren.
+- Door-Command-Payload in Schritt 4 auf action=open, correlation_id und decided_at begrenzen.
+- decided_at als ISO-8601-String halten; correlation_id als UUID erzeugen.
+- Door-Command-Publish in Schritt 4 mit QoS 2 senden.
+- Publish-Fehler duerfen den Listener nicht abbrechen; Retry/Fallback klar loggen.
+- In Schritt 4 hoechstens begrenzte Retries einsetzen; aktueller Standard sind 2 Versuche total.
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -76,6 +83,8 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Bei Coverage-Laeufen immer frisches DATOMIC_STORAGE_DIR verwenden, um lokale .lock-Konflikte zu vermeiden.
 - Zielwert fuer Coverage bleibt 100% (Forms und Lines).
 - Fuer Schritt-2-Aenderungen mindestens Tests fuer Treffer, Nicht-Treffer und inaktive Access-Regel abdecken.
+- Fuer Schritt-4-Aenderungen mindestens Tests fuer allow -> command publish, deny -> kein publish und Publish-Fehler/Retry sicherstellen.
+- Fuer Schritt-4-Aenderungen Embedded-Broker-Integrationstest fuer NFC -> allow -> Command mitziehen.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.
