@@ -92,7 +92,9 @@ jobs:
                       ~/.gitlibs
                       ~/.cpcache
                   key: ${{ runner.os }}-deps-${{ hashFiles('deps.edn') }}
-                  restore-keys: ${{ runner.os }}-deps-
+                  restore-keys: |
+                      ${{ runner.os }}-deps-
 
             - name: Run coverage threshold
-              run: DATOMIC_STORAGE_DIR=$(mktemp -d /tmp/open-sesame-cov-XXXXXX) clojure -M:coverage
+              run: |
+                  DATOMIC_STORAGE_DIR=$(mktemp -d /tmp/open-sesame-cov-XXXXXX) clojure -M:coverage

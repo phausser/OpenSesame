@@ -2,7 +2,8 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is use-fixtures]]
             [datomic.client.api :as d]
-            [open-sesame.db :as db])
+            [open-sesame.db :as db]
+            [taoensso.timbre :as log])
   (:import (java.util Date)))
 
 (use-fixtures :each
@@ -291,7 +292,8 @@
 
   (with-redefs [d/transact (fn [& _]
                              (throw (ex-info "boom" {})))]
-    (is (false? (db/create-access-rule! "door-1" "tag-1")))))
+    (binding [log/*config* (assoc log/*config* :min-level :fatal)]
+      (is (false? (db/create-access-rule! "door-1" "tag-1"))))))
 
 (deftest store-audit-event-covers-no-conn-success-and-failure
   (is (false? (db/store-audit-event! {:device-id "door-1"
