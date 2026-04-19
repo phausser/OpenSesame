@@ -1,11 +1,15 @@
 (ns open-sesame.mqtt-test
-  (:require [clojure.test :refer [deftest is use-fixtures]]
-            [open-sesame.db :as db]            [open-sesame.decision :as decision]            [open-sesame.mqtt :as mqtt])
+  (:require [cheshire.core :as json]
+            [clojure.test :refer [deftest is use-fixtures]]
+            [open-sesame.db :as db]
+            [open-sesame.decision :as decision]
+            [open-sesame.mqtt :as mqtt])
   (:import (io.moquette.broker Server)
            (java.net ServerSocket)
            (java.nio.charset StandardCharsets)
            (java.util Date Properties)
-           (org.eclipse.paho.client.mqttv3 MqttClient MqttMessage)
+           (java.util.concurrent CountDownLatch TimeUnit)
+           (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient MqttConnectOptions MqttMessage)
            (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
 
 (defn- free-port []
@@ -21,6 +25,21 @@
         broker (Server.)]
     (.startServer broker props)
     broker))
+
+(defn- publish-json! [broker-uri topic client-id payload qos retained?]
+  (let [client (MqttClient. broker-uri client-id (MemoryPersistence.))
+        options (doto (MqttConnectOptions.)
+                  (.setCleanSession true))
+        message (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))]
+    (.setQos message qos)
+    (.setRetained message retained?)
+    (.connect client options)
+    (try
+      (.publish client topic message)
+      (finally
+        (when (.isConnected client)
+          (.disconnect client))
+        (.close client)))))
 
 (use-fixtures :each
   (fn [f]
@@ -123,11 +142,14 @@
     (with-redefs [db/store-mqtt-message! (fn [m]
                                            (swap! stored conj m)
                                            true)
+                  mqtt/publish-door-command! (fn [_] :published)
                   decision/decide (fn [_] {:decision :allow
                                            :reason :authorized
                                            :device-id "front-door"
                                            :tag-id "a1"
-                                           :timestamp "2026-04-19T12:00:00Z"})]
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "11111111-1111-1111-1111-111111111111"
+                                           :decided-at "2026-04-19T12:00:00Z"})]
       (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
                                            :qos 1
                                            :retained? false
@@ -163,11 +185,14 @@
     (with-redefs [db/store-mqtt-message! (fn [m]
                                            (swap! stored conj m)
                                            true)
+                  mqtt/publish-door-command! (fn [_] :published)
                   decision/decide (fn [_] {:decision :allow
                                            :reason :authorized
                                            :device-id "front-door"
                                            :tag-id "tag-allow"
-                                           :timestamp "2026-04-19T12:00:00Z"})]
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "22222222-2222-2222-2222-222222222222"
+                                           :decided-at "2026-04-19T12:00:00Z"})]
       (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
                                            :qos 1
                                            :retained? false
@@ -186,7 +211,9 @@
                                            :reason :not-authorized
                                            :device-id "front-door"
                                            :tag-id "tag-deny"
-                                           :timestamp "2026-04-19T12:00:00Z"})]
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "33333333-3333-3333-3333-333333333333"
+                                           :decided-at "2026-04-19T12:00:00Z"})]
       (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
                                            :qos 1
                                            :retained? false
@@ -197,6 +224,112 @@
         (is (= :not-authorized (:reason result)))
         (is (= "front-door" (:device-id result)))
         (is (= "tag-deny" (:tag-id result)))))))
+
+(deftest process-message-allow-publishes-door-command
+  (let [published (atom nil)]
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  decision/decide (fn [_] {:decision :allow
+                                           :reason :authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-allow"
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "44444444-4444-4444-4444-444444444444"
+                                           :decided-at "2026-04-19T12:00:00Z"})
+                  mqtt/publish-door-command! (fn [command]
+                                               (reset! published command)
+                                               :published)]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload "{\"tag_id\":\"tag-allow\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                           :ignore-retained? false
+                                           :received-at (Date.)})]
+        (is (= :allow (:decision result)))
+        (is (= {:device-id "front-door"
+                :correlation-id "44444444-4444-4444-4444-444444444444"
+                :decided-at "2026-04-19T12:00:00Z"}
+               @published))))))
+
+(deftest process-message-deny-does-not-publish-door-command
+  (let [publish-calls (atom 0)]
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  decision/decide (fn [_] {:decision :deny
+                                           :reason :not-authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-deny"
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "55555555-5555-5555-5555-555555555555"
+                                           :decided-at "2026-04-19T12:00:00Z"})
+                  mqtt/publish-door-command! (fn [_]
+                                               (swap! publish-calls inc)
+                                               :published)]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload "{\"tag_id\":\"tag-deny\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                           :ignore-retained? false
+                                           :received-at (Date.)})]
+        (is (= :deny (:decision result)))
+        (is (zero? @publish-calls))))))
+
+(deftest e2e-nfc-allow-publishes-door-command
+  (let [port (free-port)
+        broker-uri (str "tcp://127.0.0.1:" port)
+        broker (start-broker! port)
+        command-topic "devices/front-door/commands/door"
+        latch (CountDownLatch. 1)
+        received-topic (atom nil)
+        received-payload (atom nil)
+        subscriber (MqttClient. broker-uri "open-sesame-test-subscriber" (MemoryPersistence.))]
+    (try
+      (.setCallback subscriber
+                    (reify MqttCallback
+                      (connectionLost [_ _])
+                      (messageArrived [_ topic message]
+                        (reset! received-topic topic)
+                        (reset! received-payload (String. (.getPayload message) StandardCharsets/UTF_8))
+                        (.countDown latch))
+                      (deliveryComplete [_ _])))
+      (.connect subscriber)
+      (.subscribe subscriber command-topic mqtt/command-qos)
+
+      (with-redefs [mqtt/getenv (fn [k]
+                                  (case k
+                                    "MQTT_BROKER_URI" broker-uri
+                                    "MQTT_TOPIC" "devices/#"
+                                    "MQTT_QOS" "0"
+                                    "MQTT_IGNORE_RETAINED" "false"
+                                    nil))
+                    db/store-mqtt-message! (fn [_] true)
+                    decision/decide (fn [_] {:decision :allow
+                                             :reason :authorized
+                                             :device-id "front-door"
+                                             :tag-id "tag-e2e"
+                                             :timestamp "2026-04-19T12:00:00Z"
+                                             :correlation-id "66666666-6666-6666-6666-666666666666"
+                                             :decided-at "2026-04-19T12:00:00Z"})]
+        (mqtt/start!)
+        (publish-json! broker-uri
+                       "devices/front-door/events/nfc"
+                       "open-sesame-test-publisher"
+                       "{\"tag_id\":\"tag-e2e\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                       0
+                       false)
+
+        (is (.await latch 5000 TimeUnit/MILLISECONDS)
+            "Expected command message to be published for allow decision")
+        (is (= command-topic @received-topic))
+        (let [command (json/parse-string @received-payload true)]
+          (is (= "open" (:action command)))
+          (is (= "66666666-6666-6666-6666-666666666666" (:correlation_id command)))
+          (is (= "2026-04-19T12:00:00Z" (:decided_at command)))))
+
+      (finally
+        (mqtt/stop!)
+        (when (.isConnected subscriber)
+          (.disconnect subscriber))
+        (.close subscriber)
+        (.stopServer broker)))))
 
 (deftest start-and-stop-with-auth-and-bounded-qos
   (let [port (free-port)

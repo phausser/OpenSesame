@@ -13,6 +13,7 @@
 (def default-broker-uri "tcp://localhost:1883")
 (def default-topic "/devices/#")
 (def default-qos 0)
+(def command-qos 2)
 
 (def ^:private nfc-topic-pattern #"^/?devices/([^/]+)/events/nfc$")
 
@@ -95,6 +96,40 @@
     :else
     {:valid? false :reason :invalid_timestamp}))
 
+(defn publish-door-command!
+  [{:keys [device-id correlation-id decided-at]}]
+  (let [topic (str "devices/" device-id "/commands/door")
+        payload (json/generate-string {:action "open"
+                                       :correlation_id correlation-id
+                                       :decided_at decided-at})
+        message (doto (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))
+                  (.setQos command-qos)
+                  (.setRetained false))]
+    (try
+      (if-let [client @mqtt-client]
+        (do
+          (.publish ^MqttClient client topic message)
+          (log/info "MQTT door command published"
+                    {:topic topic
+                     :qos command-qos
+                     :device-id device-id
+                     :correlation-id correlation-id})
+          :published)
+        (do
+          (log/error "MQTT door command publish failed"
+                     {:topic topic
+                      :device-id device-id
+                      :correlation-id correlation-id
+                      :reason :mqtt-client-not-running})
+          :failed))
+      (catch Exception ex
+        (log/error ex "MQTT door command publish failed"
+                   {:topic topic
+                    :device-id device-id
+                    :correlation-id correlation-id
+                    :reason :publish-exception})
+        :failed))))
+
 (defn process-message! [{:keys [msg-topic qos retained? payload ignore-retained? received-at]}]
   (let [device-id (nfc-topic-device-id msg-topic)
         nfc-topic? (some? device-id)
@@ -122,7 +157,11 @@
                                              :tag-id (:tag_id json)
                                              :timestamp (:timestamp json)})]
                 (if (= :allow (:decision result))
-                  (log/info "MQTT NFC event allowed" (assoc base-log :decision result))
+                  (do
+                    (publish-door-command! {:device-id (:device-id result)
+                                            :correlation-id (:correlation-id result)
+                                            :decided-at (:decided-at result)})
+                    (log/info "MQTT NFC event allowed" (assoc base-log :decision result)))
                   (log/warn "MQTT NFC event denied" (assoc base-log :decision result)))
                 result)
               (do

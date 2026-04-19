@@ -122,6 +122,22 @@ Bei `:deny` erfolgt ein Audit-Log als Warnung.
 
 Die Decision Engine ist im Namespace `open-sesame.decision` gekapselt und wird im NFC-Flow von `open-sesame.mqtt/process-message!` aufgerufen.
 
+### Door Command Publish (MVP Schritt 4)
+
+Bei einer `:allow`-Entscheidung publiziert das Backend einen aktiven Door-Command an das Device.
+
+- Topic: `devices/{device-id}/commands/door`
+- QoS: `2`
+- Payload-Felder:
+    - `action`: immer `open`
+    - `correlation_id`: UUID zur Nachverfolgung der Entscheidung
+    - `decided_at`: serverseitiger Entscheidungszeitpunkt als ISO-8601
+
+Bei `:deny` wird kein Command publiziert.
+Publish-Fehler werden als Fehler geloggt und der Listener bleibt stabil weiterlaufend.
+
+Der persistente Audit-Ausbau bleibt in MVP Schritt 5 und ist in Schritt 4 bewusst noch nicht Teil des Datomic-Schemas.
+
 ### Linter ausführen
 
 ```bash
