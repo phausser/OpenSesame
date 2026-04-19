@@ -90,6 +90,9 @@
 (deftest stop-resets-connection
   (reset! db/conn :x)
   (db/stop!)
+  (is (nil? @db/conn))
+  ;; Covers the no-op branch when no connection is present.
+  (db/stop!)
   (is (nil? @db/conn)))
 
 (deftest store-mqtt-message-covers-no-conn-success-and-failure
@@ -130,6 +133,18 @@
                                           :json-error "bad-json"})))
       (is (= 0 (:mqtt.message/qos @tx-seen)))
       (is (= "bad-json" (:mqtt.message/json-error @tx-seen)))))
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/store-mqtt-message! {:topic "/t"
+                                          :qos 0
+                                          :retained false
+                                          :payload "{}"
+                                          :json-payload {:temperature 21}
+                                          :json-error nil})))
+      (is (nil? (:mqtt.message/device-id @tx-seen)))))
 
   (with-redefs [d/transact (fn [& _]
                              (throw (ex-info "boom" {})))]
@@ -255,6 +270,13 @@
                                :ok)]
       (is (true? (db/create-access-rule! "door-1" "tag-1" false)))
       (is (false? (:access.rule/active @tx-seen)))))
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/create-access-rule! "door-1" "tag-1" true)))
+      (is (true? (:access.rule/active @tx-seen)))))
 
   (let [transact-called (atom 0)]
     (with-redefs [d/transact (fn [& _]
