@@ -105,6 +105,23 @@ Der Vergleich ist bewusst case-sensitiv.
 
 Mit `create-access-rule!` koennen Regeln angelegt werden (standardmaessig `active=true`, optional explizit `false`).
 
+### Decision Engine (MVP Schritt 3)
+
+Bei validen NFC-Events trifft das Backend jetzt eine explizite Entscheidung.
+
+- Input: `device-id`, `tag-id`, `timestamp`
+- Output: `:allow` oder `:deny` plus `:reason`
+
+Die Entscheidung nutzt intern `is-authorized?` aus dem Datomic-Layer.
+
+- `:allow` -> reason `:authorized`
+- `:deny` -> reason `:not-authorized`
+
+Bei `:allow` wird der Entscheidungs-Record als strukturierte Rueckgabe erzeugt (Vorbereitung fuer Command-Publish in Schritt 4).
+Bei `:deny` erfolgt ein Audit-Log als Warnung.
+
+Die Decision Engine ist im Namespace `open-sesame.decision` gekapselt und wird im NFC-Flow von `open-sesame.mqtt/process-message!` aufgerufen.
+
 ### Linter ausführen
 
 ```bash
@@ -140,6 +157,7 @@ open-sesame/
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
 │   ├── db.clj                # Datomic-Lifecycle, MQTT-Persistenz & Access-Regeln
+│   ├── decision.clj          # Decision Engine (allow|deny)
 │   ├── mqtt.clj              # MQTT-Listener & Logging
 │   ├── router.clj            # reitit-Routing
 │   └── handler.clj           # Request-Handler

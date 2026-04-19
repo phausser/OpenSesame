@@ -2,6 +2,7 @@
   (:require [cheshire.core :as json]
             [clojure.string :as str]
             [open-sesame.db :as db]
+            [open-sesame.decision :as decision]
             [taoensso.timbre :as log])
   (:import (java.nio.charset StandardCharsets)
            (java.time Instant)
@@ -117,27 +118,34 @@
           nfc-topic?
           (let [{:keys [valid? reason]} (validate-nfc-event json)]
             (if valid?
-              (log/info "MQTT NFC event"
-                        (assoc base-log
-                               :device-id device-id
-                               :payload {:tag_id (:tag_id json)
-                                         :timestamp (:timestamp json)}))
-              (log/warn "MQTT NFC event rejected"
-                        (assoc base-log
-                               :device-id device-id
-                               :reason reason
-                               :payload payload
-                               :json-error json-error))))
+              (let [result (decision/decide {:device-id device-id
+                                             :tag-id (:tag_id json)
+                                             :timestamp (:timestamp json)})]
+                (if (= :allow (:decision result))
+                  (log/info "MQTT NFC event allowed" (assoc base-log :decision result))
+                  (log/warn "MQTT NFC event denied" (assoc base-log :decision result)))
+                result)
+              (do
+                (log/warn "MQTT NFC event rejected"
+                          (assoc base-log
+                                 :device-id device-id
+                                 :reason reason
+                                 :payload payload
+                                 :json-error json-error))
+                :processed)))
 
           json
-          (log/info "MQTT message" (assoc base-log :payload json))
+          (do
+            (log/info "MQTT message" (assoc base-log :payload json))
+            :processed)
 
           :else
-          (log/warn "MQTT payload is not valid JSON"
-                    (assoc base-log
-                           :payload payload
-                           :json-error json-error)))
-        :processed))))
+          (do
+            (log/warn "MQTT payload is not valid JSON"
+                      (assoc base-log
+                             :payload payload
+                             :json-error json-error))
+            :processed))))))
 
 (defn- mqtt-callback [ignore-retained?]
   (reify MqttCallback

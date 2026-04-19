@@ -11,7 +11,8 @@ Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand a
 
 ## Status-Startpunkt (Kurz)
 - Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
-- Fehlend fuer MVP: Decision Engine (allow|deny), Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
+- Erreicht: Decision Engine (allow|deny) inklusive reason im NFC-Flow.
+- Fehlend fuer MVP: Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
 
 ## Schritt 1: Topic-Vertrag und Event-Normalisierung
 Status:
@@ -69,6 +70,17 @@ DoD:
 - Tests fuer Treffer/Nicht-Treffer/inaktive Regel.
 
 ## Schritt 3: Decision Engine (allow/deny)
+Status:
+- Erledigt.
+
+Nachweis:
+- Neuer Namespace `open-sesame.decision` mit `decide` implementiert.
+- Entscheidung basiert auf `is-authorized?` und liefert `:allow|:deny` mit `:reason`.
+- `open-sesame.mqtt/process-message!` ruft Decision Engine bei validen NFC-Events auf.
+- Allow wird als Info geloggt, deny als Warnung.
+- Unit-Tests fuer Decision und MQTT-NFC-Integration erweitert.
+- Coverage verifiziert: 100% Forms und 100% Lines.
+
 Ziel:
 - Backend entscheidet pro NFC-Event.
 
@@ -196,7 +208,7 @@ DoD:
 1. Schritt 1
 2. Schritt 2
 3. Schritt 3
-4. Schritt 4
+4. Schritt 4 (naechster Fokus)
 5. Schritt 5
 6. Schritt 6
 7. Schritt 7

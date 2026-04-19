@@ -1,7 +1,6 @@
 (ns open-sesame.mqtt-test
   (:require [clojure.test :refer [deftest is use-fixtures]]
-            [open-sesame.db :as db]
-            [open-sesame.mqtt :as mqtt])
+            [open-sesame.db :as db]            [open-sesame.decision :as decision]            [open-sesame.mqtt :as mqtt])
   (:import (io.moquette.broker Server)
            (java.net ServerSocket)
            (java.nio.charset StandardCharsets)
@@ -123,14 +122,20 @@
   (let [stored (atom [])]
     (with-redefs [db/store-mqtt-message! (fn [m]
                                            (swap! stored conj m)
-                                           true)]
-      (is (= :processed
-             (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
-                                     :qos 1
-                                     :retained? false
-                                     :payload "{\"tag_id\":\"a1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
-                                     :ignore-retained? false
-                                     :received-at (Date.)})))
+                                           true)
+                  decision/decide (fn [_] {:decision :allow
+                                           :reason :authorized
+                                           :device-id "front-door"
+                                           :tag-id "a1"
+                                           :timestamp "2026-04-19T12:00:00Z"})]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload "{\"tag_id\":\"a1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                           :ignore-retained? false
+                                           :received-at (Date.)})]
+        (is (= :allow (:decision result)))
+        (is (= :authorized (:reason result))))
 
       (is (= :processed
              (mqtt/process-message! {:msg-topic "/devices/back-door/events/nfc"
@@ -152,6 +157,46 @@
       (is (= "a1" (get-in @stored [0 :json-payload :tag_id])))
       (is (= 123 (get-in @stored [1 :json-payload :tag_id])))
       (is (string? (get-in @stored [2 :json-error]))))))
+
+(deftest process-message-nfc-allow-and-deny
+  (let [stored (atom [])]
+    (with-redefs [db/store-mqtt-message! (fn [m]
+                                           (swap! stored conj m)
+                                           true)
+                  decision/decide (fn [_] {:decision :allow
+                                           :reason :authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-allow"
+                                           :timestamp "2026-04-19T12:00:00Z"})]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload "{\"tag_id\":\"tag-allow\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                           :ignore-retained? false
+                                           :received-at (Date.)})]
+        (is (= :allow (:decision result)))
+        (is (= :authorized (:reason result)))
+        (is (= "front-door" (:device-id result)))
+        (is (= "tag-allow" (:tag-id result)))))
+
+    (with-redefs [db/store-mqtt-message! (fn [m]
+                                           (swap! stored conj m)
+                                           true)
+                  decision/decide (fn [_] {:decision :deny
+                                           :reason :not-authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-deny"
+                                           :timestamp "2026-04-19T12:00:00Z"})]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload "{\"tag_id\":\"tag-deny\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                           :ignore-retained? false
+                                           :received-at (Date.)})]
+        (is (= :deny (:decision result)))
+        (is (= :not-authorized (:reason result)))
+        (is (= "front-door" (:device-id result)))
+        (is (= "tag-deny" (:tag-id result)))))))
 
 (deftest start-and-stop-with-auth-and-bounded-qos
   (let [port (free-port)
