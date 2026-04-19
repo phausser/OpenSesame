@@ -7,6 +7,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Clojure-Backend mit Ring/Jetty, reitit und Muuntaja
 - HTTP-API unter /api
 - MQTT-Listener mit lokaler Datomic-Persistenz
+- Access-Whitelist in Datomic (Schritt 2) fuer Device/Tag-Autorisierung
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -62,6 +63,9 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Schema in resources/datomic/schema.edn pflegen und beim Start transacten.
 - Persistenzfehler duerfen den MQTT-Listener nicht abstuerzen lassen.
 - Bei neuen Feldern immer Schema und README gemeinsam aktualisieren.
+- Access-Regeln in Schritt 2 nur ueber access.rule/id, access.rule/device-id, access.rule/tag-id, access.rule/active modellieren.
+- Autorisierung in Schritt 2 nur als boolean Query halten (is-authorized?); keine allow/deny-Reason-Engine in db.clj vorziehen.
+- Device-ID und Tag-ID in Autorisierungschecks case-sensitiv behandeln.
 
 ## Validierung vor Abschluss
 - clojure -M:lint erfolgreich ausfuehren.
@@ -71,6 +75,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Dokumentation bei Verhaltensaenderungen aktualisieren.
 - Bei Coverage-Laeufen immer frisches DATOMIC_STORAGE_DIR verwenden, um lokale .lock-Konflikte zu vermeiden.
 - Zielwert fuer Coverage bleibt 100% (Forms und Lines).
+- Fuer Schritt-2-Aenderungen mindestens Tests fuer Treffer, Nicht-Treffer und inaktive Access-Regel abdecken.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.

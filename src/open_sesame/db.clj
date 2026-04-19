@@ -2,6 +2,7 @@
   (:require [cheshire.core :as json]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
+            [clojure.string :as str]
             [datomic.client.api :as d]
             [taoensso.timbre :as log]))
 
@@ -92,6 +93,61 @@
       (json/parse-string raw true)
       (catch Exception _
         raw))))
+
+(defn- valid-id? [value]
+  (and (string? value)
+       (not (str/blank? value))))
+
+(defn is-authorized? [device-id tag-id]
+  (if-let [connection @conn]
+    (if (and (valid-id? device-id) (valid-id? tag-id))
+      (try
+        (let [rows (d/q {:query '[:find ?rule
+                                  :in $ ?device-id ?tag-id
+                                  :where
+                                  [?rule :access.rule/device-id ?device-id]
+                                  [?rule :access.rule/tag-id ?tag-id]
+                                  [?rule :access.rule/active true]]
+                         :args [(d/db connection) device-id tag-id]})]
+          (boolean (seq rows)))
+        (catch Exception ex
+          (log/error ex "Failed to query authorization rule"
+                     {:device-id device-id :tag-id tag-id})
+          false))
+      (do
+        (log/warn "Skipping authorization query because inputs are invalid"
+                  {:device-id device-id :tag-id tag-id})
+        false))
+    (do
+      (log/warn "Skipping authorization query because Datomic is not initialized")
+      false)))
+
+(defn create-access-rule!
+  ([device-id tag-id]
+   (create-access-rule! device-id tag-id true))
+  ([device-id tag-id active]
+   (if-let [connection @conn]
+     (if (and (valid-id? device-id)
+              (valid-id? tag-id)
+              (boolean? active))
+       (let [tx {:access.rule/id (random-uuid)
+                 :access.rule/device-id device-id
+                 :access.rule/tag-id tag-id
+                 :access.rule/active active}]
+         (try
+           (d/transact connection {:tx-data [tx]})
+           true
+           (catch Exception ex
+             (log/error ex "Failed to store access rule in Datomic"
+                        {:device-id device-id :tag-id tag-id :active active})
+             false)))
+       (do
+         (log/warn "Skipping access rule creation because inputs are invalid"
+                   {:device-id device-id :tag-id tag-id :active active})
+         false))
+     (do
+       (log/warn "Skipping access rule creation because Datomic is not initialized")
+       false))))
 
 (defn list-mqtt-messages [limit]
   (if-let [connection @conn]

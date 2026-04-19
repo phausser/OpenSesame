@@ -57,4 +57,29 @@
   :db/valueType :db.type/instant
   :db/cardinality :db.cardinality/one
   :db/doc "Zeitpunkt des Empfangs"
-  :db.install/_attribute :db.part/db}]
+   :db.install/_attribute :db.part/db}
+
+   {:db/ident :access.rule/id
+    :db/valueType :db.type/uuid
+    :db/cardinality :db.cardinality/one
+    :db/unique :db.unique/identity
+    :db/doc "Eindeutige ID einer Access-Regel"
+    :db.install/_attribute :db.part/db}
+
+   {:db/ident :access.rule/device-id
+    :db/valueType :db.type/string
+    :db/cardinality :db.cardinality/one
+    :db/doc "Device-ID fuer die Access-Regel"
+    :db.install/_attribute :db.part/db}
+
+   {:db/ident :access.rule/tag-id
+    :db/valueType :db.type/string
+    :db/cardinality :db.cardinality/one
+    :db/doc "NFC Tag-ID fuer die Access-Regel"
+    :db.install/_attribute :db.part/db}
+
+   {:db/ident :access.rule/active
+    :db/valueType :db.type/boolean
+    :db/cardinality :db.cardinality/one
+    :db/doc "Kennzeichen, ob die Access-Regel aktiv ist"
+    :db.install/_attribute :db.part/db}]

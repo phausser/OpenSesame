@@ -16,6 +16,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Logging mit Timbre
 - Lokale Datomic-Persistenz fuer MQTT-Nachrichten
 - MVP Schritt 1 aktiv: NFC-Topic-Vertrag und Event-Validierung im MQTT-Ingest
+- MVP Schritt 2 aktiv: Access-Whitelist in Datomic fuer Device/Tag-Autorisierung
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -48,6 +49,9 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Nur devices/{device-id}/events/nfc fachlich validieren; tag_id (nicht-leerer String) und timestamp (ISO-8601 oder Epoch-Millis) pruefen; ungueltige Events als rejected loggen.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
+  Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
+  Autorisierung in Schritt 2 als boolean Query (is-authorized?) plus Rule-Write-Helper (create-access-rule!) umsetzen.
+  Device-ID und Tag-ID case-sensitiv vergleichen.
 - Konfiguration:
   Bevorzugt ueber Umgebungsvariablen statt hardcodierter Werte.
 - Fehlerbehandlung:
@@ -58,6 +62,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Keine API-Inkompatibilitaet ohne klare Anforderung.
 - Keine stillen Aenderungen an Default-Werten ohne Doku-Anpassung.
 - Keine weitreichenden Refactorings als Nebenprodukt eines kleinen Tasks.
+- Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren
@@ -67,6 +72,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Dokumentation bei Verhaltensaenderungen anpassen
 - Fuer clojure -M:coverage ein frisches DATOMIC_STORAGE_DIR verwenden, um Datomic-.lock-Konflikte zu vermeiden.
 - Coverage-Ziel: 100% Forms und 100% Lines.
+- Fuer Schritt-2-Aenderungen Tests fuer Treffer/Nicht-Treffer/inaktive Regel sicherstellen.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.

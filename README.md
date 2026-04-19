@@ -89,6 +89,22 @@ Beispiel:
 DATOMIC_STORAGE_DIR=.datomic/prod DATOMIC_DB_NAME=open-sesame-prod clojure -M:run
 ```
 
+### Access-Whitelist (MVP Schritt 2)
+
+Fuer die Autorisierungsgrundlage wird ein minimales Regelmodell in Datomic verwendet.
+
+Neue Schema-Felder:
+
+- `access.rule/id` (UUID, eindeutig)
+- `access.rule/device-id` (String)
+- `access.rule/tag-id` (String)
+- `access.rule/active` (Boolean)
+
+Die DB-Funktion `is-authorized?` liefert `true`, wenn mindestens eine aktive Regel fuer exakt dieselbe `device-id` und `tag-id` existiert.
+Der Vergleich ist bewusst case-sensitiv.
+
+Mit `create-access-rule!` koennen Regeln angelegt werden (standardmaessig `active=true`, optional explizit `false`).
+
 ### Linter ausführen
 
 ```bash
@@ -123,13 +139,13 @@ open-sesame/
 │   └── user.clj              # REPL-Helpers
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
-│   ├── db.clj                # Datomic-Lifecycle & MQTT-Persistenz
+│   ├── db.clj                # Datomic-Lifecycle, MQTT-Persistenz & Access-Regeln
 │   ├── mqtt.clj              # MQTT-Listener & Logging
 │   ├── router.clj            # reitit-Routing
 │   └── handler.clj           # Request-Handler
 ├── resources/
 │   └── datomic/
-│       └── schema.edn        # Datomic-Schema fuer MQTT-Nachrichten
+│       └── schema.edn        # Datomic-Schema fuer MQTT-Nachrichten und Access-Regeln
 └── .github/
     ├── dependabot.yml        # Automatische Dependency-Updates
     └── workflows/

@@ -190,3 +190,83 @@
 
   (reset! db/conn nil)
   (is (= [] (db/list-mqtt-messages 10))))
+
+(deftest is-authorized-covers-hit-miss-invalid-input-no-conn-and-failure
+  (is (false? (db/is-authorized? "door-1" "tag-1")))
+
+  (reset! db/conn :conn)
+  (let [db-called (atom 0)
+        q-called (atom 0)]
+    (with-redefs [d/db (fn [_]
+                         (swap! db-called inc)
+                         :db)
+                  d/q (fn [_]
+                        (swap! q-called inc)
+                        [[123]])]
+      (is (false? (db/is-authorized? "" "tag-1")))
+      (is (false? (db/is-authorized? "door-1" "   ")))
+      (is (false? (db/is-authorized? nil "tag-1")))
+      (is (false? (db/is-authorized? "door-1" nil)))
+      (is (zero? @db-called))
+      (is (zero? @q-called))))
+
+  (let [query-seen (atom nil)]
+    (with-redefs [d/db (fn [_] :db)
+                  d/q (fn [query-map]
+                        (reset! query-seen query-map)
+                        [[42]])]
+      (is (true? (db/is-authorized? "door-1" "tag-1")))
+      (is (= '[:find ?rule
+               :in $ ?device-id ?tag-id
+               :where
+               [?rule :access.rule/device-id ?device-id]
+               [?rule :access.rule/tag-id ?tag-id]
+               [?rule :access.rule/active true]]
+             (:query @query-seen)))
+      (is (= [:db "door-1" "tag-1"] (:args @query-seen)))))
+
+  (with-redefs [d/db (fn [_] :db)
+                d/q (fn [_] [])]
+    (is (false? (db/is-authorized? "door-1" "tag-1"))))
+
+  (with-redefs [d/db (fn [_] :db)
+                d/q (fn [& _]
+                      (throw (ex-info "boom" {})))]
+    (is (false? (db/is-authorized? "door-1" "tag-1")))))
+
+(deftest create-access-rule-covers-default-explicit-active-invalid-input-no-conn-and-failure
+  (is (false? (db/create-access-rule! "door-1" "tag-1")))
+
+  (reset! db/conn :conn)
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/create-access-rule! "door-1" "tag-1")))
+      (is (uuid? (:access.rule/id @tx-seen)))
+      (is (= "door-1" (:access.rule/device-id @tx-seen)))
+      (is (= "tag-1" (:access.rule/tag-id @tx-seen)))
+      (is (true? (:access.rule/active @tx-seen)))))
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/create-access-rule! "door-1" "tag-1" false)))
+      (is (false? (:access.rule/active @tx-seen)))))
+
+  (let [transact-called (atom 0)]
+    (with-redefs [d/transact (fn [& _]
+                               (swap! transact-called inc)
+                               :ok)]
+      (is (false? (db/create-access-rule! "" "tag-1")))
+      (is (false? (db/create-access-rule! "door-1" "")))
+      (is (false? (db/create-access-rule! nil "tag-1")))
+      (is (false? (db/create-access-rule! "door-1" nil)))
+      (is (false? (db/create-access-rule! "door-1" "tag-1" "true")))
+      (is (zero? @transact-called))))
+
+  (with-redefs [d/transact (fn [& _]
+                             (throw (ex-info "boom" {})))]
+    (is (false? (db/create-access-rule! "door-1" "tag-1")))))
