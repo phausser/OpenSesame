@@ -57,6 +57,8 @@ Optional konfigurierbar per Umgebungsvariablen:
 - `MQTT_TOPIC` (Standard: `/devices/#`)
 - `MQTT_USERNAME` (optional)
 - `MQTT_PASSWORD` (optional)
+- `MQTT_TLS_ENABLED` (Standard: `false`; bei `true` wird standardmaessig `ssl://localhost:8883` verwendet)
+- `MQTT_CA_CERT_PATH` (Standard: `docker/mosquitto/certs/ca.crt`; nur relevant bei TLS)
 - `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
 - `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
 - `DATOMIC_STORAGE_DIR` (Standard: `.datomic/local`)
@@ -157,6 +159,62 @@ Neue Schema-Felder unter `audit.event/*`:
 
 Die DB-Funktion `store-audit-event!` persistiert ein Audit-Entity robust (Fehler werden als Warnung geloggt, der Listener laeuft weiter).
 Mit `list-audit-events` koennen die letzten N Audit-Events abgefragt werden (sortiert nach `decided-at` absteigend).
+
+### MQTT Security Baseline (MVP Schritt 6)
+
+Fuer die lokale Security-Baseline wird Mosquitto mit TLS, deaktiviertem Anonymous-Zugriff und ACLs pro Device betrieben.
+
+Enthaltene Bausteine:
+
+- TLS-Listener auf `8883`
+- `allow_anonymous false`
+- Passwortdatei fuer Broker-Clients
+- ACL-Modell:
+    - Device-Username entspricht `device-id`
+    - Device darf nur `devices/{device-id}/events/#` schreiben
+    - Device darf nur `devices/{device-id}/commands/#` lesen
+    - Backend-User darf `devices/+/events/#` lesen und `devices/+/commands/#` schreiben
+
+Vor dem Start des Compose-Brokers muessen die lokalen Security-Artefakte erzeugt werden:
+
+```bash
+./docker/mosquitto/bootstrap-dev-security.sh \
+    open-sesame-backend:backend-secret \
+    front-door:front-door-secret \
+    side-door:side-door-secret
+```
+
+Das Skript erzeugt lokal und nicht versioniert:
+
+- `docker/mosquitto/certs/ca.crt`
+- `docker/mosquitto/certs/server.crt`
+- `docker/mosquitto/certs/server.key`
+- `docker/mosquitto/config/passwords`
+- `docker/mosquitto/config/mosquitto.acl`
+
+Danach kann der Broker ueber Compose gestartet werden:
+
+```bash
+cd docker
+docker compose up mosquitto
+```
+
+Das Backend verbindet sich dann z. B. so gegen den sicheren Listener:
+
+```bash
+MQTT_TLS_ENABLED=true \
+MQTT_BROKER_URI=ssl://localhost:8883 \
+MQTT_CA_CERT_PATH=docker/mosquitto/certs/ca.crt \
+MQTT_USERNAME=open-sesame-backend \
+MQTT_PASSWORD=backend-secret \
+clojure -M:run
+```
+
+Hinweise:
+
+- Zertifikate und Passwortdatei werden bewusst nicht ins Repo eingecheckt.
+- Die ACL-Vorlage liegt in `docker/mosquitto/config/mosquitto.acl.template`.
+- Die Compose-Konfiguration erwartet, dass das Bootstrap-Skript vor dem ersten sicheren Broker-Start ausgefuehrt wurde.
 
 ### Linter ausführen
 

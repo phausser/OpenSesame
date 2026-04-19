@@ -1,17 +1,24 @@
 (ns open-sesame.mqtt
   (:require [cheshire.core :as json]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [open-sesame.db :as db]
             [open-sesame.decision :as decision]
             [taoensso.timbre :as log])
   (:import (java.nio.charset StandardCharsets)
+           (java.security KeyStore)
+           (java.security.cert CertificateFactory)
            (java.time Instant)
+           (javax.net.ssl SSLContext TrustManagerFactory)
            (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient
                                            MqttConnectOptions MqttMessage)
            (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
 
 (def default-broker-uri "tcp://localhost:1883")
+(def default-secure-broker-uri "ssl://localhost:8883")
 (def default-topic "/devices/#")
+(def default-tls-protocol "TLSv1.3")
+(def default-ca-cert-path "docker/mosquitto/certs/ca.crt")
 (def default-qos 0)
 (def command-qos 2)
 (def command-publish-max-attempts 2)
@@ -44,6 +51,78 @@
   (if-let [value (some-> raw env-blank->nil str/lower-case)]
     (contains? #{"1" "true" "yes" "on"} value)
     default-value))
+
+(declare bounded-qos)
+
+(defn- mqtt-tls-enabled? []
+  (parse-bool (getenv "MQTT_TLS_ENABLED") false))
+
+(defn- mqtt-broker-uri [tls-enabled?]
+  (or (some-> (getenv "MQTT_BROKER_URI") env-blank->nil)
+      (if tls-enabled?
+        default-secure-broker-uri
+        default-broker-uri)))
+
+(defn- mqtt-topic-filter []
+  (or (some-> (getenv "MQTT_TOPIC") env-blank->nil)
+      default-topic))
+
+(defn- mqtt-ca-cert-path []
+  (or (some-> (getenv "MQTT_CA_CERT_PATH") env-blank->nil)
+      default-ca-cert-path))
+
+(defn- load-certificates [ca-cert-path]
+  (let [cert-file (io/file ca-cert-path)]
+    (when-not (.exists cert-file)
+      (throw (ex-info "MQTT CA certificate file does not exist"
+                      {:path (.getPath cert-file)})))
+    (with-open [stream (io/input-stream cert-file)]
+      (let [certificates (seq (.generateCertificates (CertificateFactory/getInstance "X.509")
+                                                     stream))]
+        (when-not certificates
+          (throw (ex-info "MQTT CA certificate file did not contain any certificates"
+                          {:path (.getPath cert-file)})))
+        certificates))))
+
+(defn- ssl-socket-factory [ca-cert-path]
+  (let [certificates (load-certificates ca-cert-path)
+        trust-store (doto (KeyStore/getInstance (KeyStore/getDefaultType))
+                      (.load nil nil))
+        _ (loop [remaining certificates
+                 idx 0]
+            (when-let [certificate (first remaining)]
+              (.setCertificateEntry trust-store
+                                    (str "mqtt-ca-" idx)
+                                    certificate)
+              (recur (rest remaining) (inc idx))))
+        trust-manager-factory (TrustManagerFactory/getInstance (TrustManagerFactory/getDefaultAlgorithm))
+        ssl-context (SSLContext/getInstance default-tls-protocol)]
+    (.init trust-manager-factory trust-store)
+    (.init ssl-context nil (.getTrustManagers trust-manager-factory) nil)
+    (.getSocketFactory ssl-context)))
+
+(defn- mqtt-config []
+  (let [tls-enabled? (mqtt-tls-enabled?)]
+    {:broker-uri (mqtt-broker-uri tls-enabled?)
+     :topic (mqtt-topic-filter)
+     :username (some-> (getenv "MQTT_USERNAME") env-blank->nil)
+     :password (some-> (getenv "MQTT_PASSWORD") env-blank->nil)
+     :qos (bounded-qos (parse-int (getenv "MQTT_QOS") default-qos))
+     :ignore-retained? (parse-bool (getenv "MQTT_IGNORE_RETAINED") false)
+     :tls-enabled? tls-enabled?
+     :ca-cert-path (mqtt-ca-cert-path)}))
+
+(defn- build-connect-options [{:keys [username password tls-enabled? ca-cert-path]}]
+  (let [options (doto (MqttConnectOptions.)
+                  (.setAutomaticReconnect true)
+                  (.setCleanSession true))]
+    (when username
+      (.setUserName options username))
+    (when password
+      (.setPassword options (.toCharArray password)))
+    (when tls-enabled?
+      (.setSocketFactory options (ssl-socket-factory ca-cert-path)))
+    options))
 
 (defn- bounded-qos [qos]
   (-> qos (max 0) (min 2)))
@@ -238,20 +317,10 @@
 (defn start! []
   (if @mqtt-client
     (log/info "MQTT listener already running")
-    (let [broker-uri (or (getenv "MQTT_BROKER_URI") default-broker-uri)
-          topic      (or (getenv "MQTT_TOPIC") default-topic)
-          username   (some-> (getenv "MQTT_USERNAME") env-blank->nil)
-          password   (some-> (getenv "MQTT_PASSWORD") env-blank->nil)
-          qos        (bounded-qos (parse-int (getenv "MQTT_QOS") default-qos))
-          ignore-retained? (parse-bool (getenv "MQTT_IGNORE_RETAINED") false)
+    (let [{:keys [broker-uri topic username qos ignore-retained? tls-enabled? ca-cert-path]
+           :as config} (mqtt-config)
           client     (MqttClient. broker-uri (client-id) (MemoryPersistence.))
-          options    (doto (MqttConnectOptions.)
-                       (.setAutomaticReconnect true)
-                       (.setCleanSession true))]
-      (when username
-        (.setUserName options username))
-      (when password
-        (.setPassword options (.toCharArray password)))
+          options    (build-connect-options config)]
       (.setCallback client (mqtt-callback ignore-retained?))
       (.connect client options)
       (.subscribe client topic qos)
@@ -261,6 +330,8 @@
                  :topic topic
                  :qos qos
                  :auth-enabled (boolean username)
+                 :tls-enabled tls-enabled?
+                 :ca-cert-path (when tls-enabled? ca-cert-path)
                  :ignore-retained ignore-retained?}))))
 
 (defn stop! []

@@ -19,6 +19,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MVP Schritt 2 aktiv: Access-Whitelist in Datomic fuer Device/Tag-Autorisierung
 - MVP Schritt 4 aktiv: Door-Command-Publish bei allow-Entscheidungen
 - MVP Schritt 5 aktiv: Persistentes Audit-Log fuer NFC-Entscheidungen (allow/deny)
+- MVP Schritt 6 aktiv: MQTT Security Baseline (TLS, allow_anonymous=false, per-device ACL/Credentials)
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -58,6 +59,12 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Bei validen NFC-Entscheidungen (allow/deny) Audit-Event unveraenderlich in Datomic persistieren.
   Audit-Felder ueber audit.event/* halten und fuer API-Abfragen in open-sesame.db kapseln.
   Bestehenden Endpunkt /api/audit fuer letzte Events konsistent halten (limit, Struktur).
+- MQTT Security Baseline (Schritt 6):
+  Broker mit TLS-Listener und allow_anonymous=false betreiben.
+  Credentials ueber Password-File und Topic-Rechte ueber ACLs steuern.
+  Device-Rolle nur auf eigene Topics begrenzen (events write, commands read).
+  Backend-Rolle nur auf benoetigte Topics begrenzen (events read, commands write).
+  Security-Artefakte lokal erzeugen; keine privaten Schluessel oder echten Secrets einchecken.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
   Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
@@ -75,6 +82,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Keine weitreichenden Refactorings als Nebenprodukt eines kleinen Tasks.
 - Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
 - Keine Vermischung von Schritt 4 und Schritt 5: in Schritt 4 kein vollstaendiges Audit-/Command-Log-Schema vorziehen.
+- Keine Vermischung von Schritt 6 und Schritt 7: in Schritt 6 keine HMAC-Signaturvalidierung vorziehen.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren
@@ -88,6 +96,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer Schritt-4-Aenderungen Tests fuer allow -> publish, deny -> kein publish und Retry/Fallback sicherstellen.
 - Fuer Schritt-4-Aenderungen einen Embedded-Broker-Test fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
 - Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
+- Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.
@@ -96,7 +105,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 
 ## Betriebsnotizen
 - Standard-Port ist 3000, optional ueber PORT.
-- MQTT-Default-Broker: tcp://localhost:1883
+- MQTT-Default-Broker (ohne TLS): tcp://localhost:1883
+- MQTT-Secure-Listener (Schritt 6): ssl://localhost:8883
 - MQTT-Default-Topic: /devices/#
 - Datomic-Local-Storage: .datomic/local
 - Datomic-Default-System: open-sesame

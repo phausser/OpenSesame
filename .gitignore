@@ -11,5 +11,15 @@ target/
 
 /docker/mosquitto/data/
 /docker/mosquitto/log/
+/docker/mosquitto/certs/*.crt
+/docker/mosquitto/certs/*.key
+/docker/mosquitto/certs/*.csr
+/docker/mosquitto/certs/*.srl
+/docker/mosquitto/config/passwords
+/docker/mosquitto/config/mosquitto.acl
 
 .datomic/
+
+!/docker/mosquitto/bootstrap-dev-security.sh
+!/docker/mosquitto/config/mosquitto.acl.template
+!/docker/mosquitto/certs/.gitkeep

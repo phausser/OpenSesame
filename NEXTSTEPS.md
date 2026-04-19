@@ -12,7 +12,7 @@ Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand a
 ## Status-Startpunkt (Kurz)
 - Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
 - Erreicht: Decision Engine (allow|deny) inklusive reason im NFC-Flow.
-- Fehlend fuer MVP: Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
+- Fehlend fuer MVP: Message-Authentizitaet, Device-Simulator als separater Baustein, Compose-Stack ohne Handarbeit.
 
 ## Schritt 1: Topic-Vertrag und Event-Normalisierung
 Status:
@@ -96,6 +96,18 @@ DoD:
 - Keine Seiteneffekte ausser klaren Logs/Persistenz.
 
 ## Schritt 4: Door Command Publish
+Status:
+- Erledigt.
+
+Nachweis:
+- `publish-door-command!` in `open-sesame.mqtt` implementiert.
+- Publish auf `devices/{device-id}/commands/door` mit QoS 2.
+- Payload auf `action=open`, `correlation_id`, `decided_at` begrenzt.
+- `correlation_id` wird als UUID erzeugt, `decided_at` als ISO-8601-String gesetzt.
+- Begrenztes Retry/Fallback bei Publish-Fehlern umgesetzt (2 Versuche total) und klar geloggt.
+- Tests: allow -> publish, deny -> kein publish, Publish-Fehler/Retry sowie Embedded-Broker-Flow NFC -> allow -> Command.
+- Coverage verifiziert: 100% Forms und 100% Lines.
+
 Ziel:
 - Bei Freigabe aktiver Befehl an Device.
 
@@ -145,6 +157,20 @@ DoD:
 - Tests auf Vollstaendigkeit der Felder.
 
 ## Schritt 6: MQTT Security Baseline (MVP)
+Status:
+- Erledigt.
+
+Nachweis:
+- Mosquitto auf Security-Baseline konfiguriert: `allow_anonymous false`, TLS-Listener `8883`, `password_file` und `acl_file`.
+- Docker-Compose auf sicheren Listener und Security-Artefakte-Mounts angepasst.
+- Backend-MQTT-Client in `open-sesame.mqtt` um TLS-ENV-Konfiguration erweitert (`MQTT_TLS_ENABLED`, `MQTT_CA_CERT_PATH`, sicherer Default `ssl://localhost:8883`).
+- CA-basierte SSL-SocketFactory fuer den MQTT-Client implementiert.
+- Bootstrap-Skript fuer lokale Dev-Artefakte vorhanden: Zertifikate, Passwortdatei, ACL-Datei.
+- ACL-Template fuer per-device Rechte modelliert (eigene events schreiben, eigene commands lesen; Backend: events lesen, commands schreiben).
+- README um Schritt-6-Setup und sichere Startsequenz erweitert.
+- Automatisierter ACL-Negativtest vorhanden: fremdes Topic wird brokerseitig geblockt (Docker-basierter Integrationstest, mit Skip wenn Docker nicht verfuegbar).
+- Lint/Test/Coverage verifiziert: 100% Forms und 100% Lines.
+
 Ziel:
 - Mindestschutz im lokalen/prod-nahen Betrieb.
 
@@ -221,10 +247,10 @@ DoD:
 1. Schritt 1
 2. Schritt 2
 3. Schritt 3
-4. Schritt 4 (naechster Fokus)
+4. Schritt 4
 5. Schritt 5
 6. Schritt 6
-7. Schritt 7
+7. Schritt 7 (naechster Fokus)
 8. Schritt 8
 9. Schritt 9
 10. Schritt 10

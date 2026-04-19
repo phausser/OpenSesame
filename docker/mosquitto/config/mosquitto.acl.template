@@ -1,0 +1,6 @@
+pattern write devices/%u/events/#
+pattern read devices/%u/commands/#
+
+user __BACKEND_USERNAME__
+topic read devices/+/events/#
+topic write devices/+/commands/#

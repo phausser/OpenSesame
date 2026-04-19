@@ -3,8 +3,11 @@
 ## Aktueller Stand (April 2026)
 - Schritt 1 erreicht: NFC-Topic-Vertrag aktiv (devices/{device-id}/events/nfc) inkl. Payload-Validierung fuer tag_id und timestamp.
 - Schritt 2 erreicht: Access-Whitelist in Datomic aktiv (access.rule/*) inkl. is-authorized? und create-access-rule!.
+- Schritt 3 erreicht: Decision Engine aktiv (allow|deny + reason) fuer valide NFC-Events.
+- Schritt 4 erreicht: Door-Command-Publish auf devices/{device-id}/commands/door bei allow inkl. Retry/Fallback.
+- Schritt 5 erreicht: Persistentes Audit-Log in Datomic aktiv inkl. /api/audit.
 - Teststatus: Suite gruen, Coverage 100% Forms und 100% Lines.
-- Nächster Fokus fuer MVP: Schritt 3 Decision Engine (allow|deny + reason), danach Command-Publish.
+- Naechster Fokus fuer MVP: Schritt 6 MQTT Security Baseline (TLS, allow_anonymous false, per-device ACLs).
 
 ## MVP (Minimum Viable Product)
 - Das System muss laufen und sicher sein

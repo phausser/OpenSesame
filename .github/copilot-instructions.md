@@ -10,6 +10,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Access-Whitelist in Datomic (Schritt 2) fuer Device/Tag-Autorisierung
 - Door-Command-Publish in MQTT (Schritt 4) fuer allow-Entscheidungen
 - Persistentes Audit-Log in Datomic (Schritt 5) fuer allow/deny-Nachvollziehbarkeit
+- MQTT Security Baseline in Schritt 6 aktiv (TLS, allow_anonymous=false, ACL/Credentials)
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -53,7 +54,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Bei API-Aenderungen README-Endpunkte aktualisieren.
 
 ## MQTT-Richtlinien
-- Unterstuetzte Variablen: MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED.
+- Unterstuetzte Variablen: MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED, MQTT_TLS_ENABLED, MQTT_CA_CERT_PATH.
 - QoS strikt auf 0..2 begrenzen.
 - Ungueltige Payloads robust behandeln und als Warnung loggen.
 - Broker-Unterbrechungen als erwartbaren Fehlerfall behandeln.
@@ -67,6 +68,9 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Publish-Fehler duerfen den Listener nicht abbrechen; Retry/Fallback klar loggen.
 - In Schritt 4 hoechstens begrenzte Retries einsetzen; aktueller Standard sind 2 Versuche total.
 - In Schritt 5 bei validen NFC-Entscheidungen (allow und deny) ein Audit-Event persistieren.
+- In Schritt 6 Broker-Sicherheitsbaseline beibehalten: TLS-Listener, allow_anonymous=false, Password-File und ACL aktiv.
+- ACLs fuer Devices strikt auf eigene Topic-Praefixe halten (events schreiben, commands lesen).
+- Backend-Rolle in ACLs nur fuer notwendige Topics freigeben (events lesen, commands schreiben).
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -90,6 +94,10 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Fuer Schritt-4-Aenderungen mindestens Tests fuer allow -> command publish, deny -> kein publish und Publish-Fehler/Retry sicherstellen.
 - Fuer Schritt-4-Aenderungen Embedded-Broker-Integrationstest fuer NFC -> allow -> Command mitziehen.
 - Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
+- Fuer Schritt-6-Aenderungen mindestens Tests fuer sichere MQTT-Config und ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
+
+## Schrittgrenzen
+- Schritt 6 und Schritt 7 nicht vermischen: in Schritt 6 nur Broker-TLS/ACL/Credentials, keine HMAC-Signaturvalidierung vorziehen.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.
