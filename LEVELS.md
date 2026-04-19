@@ -1,5 +1,11 @@
 # Programm Milestones
 
+## Aktueller Stand (April 2026)
+- Schritt 1 erreicht: NFC-Topic-Vertrag aktiv (devices/{device-id}/events/nfc) inkl. Payload-Validierung fuer tag_id und timestamp.
+- Schritt 2 erreicht: Access-Whitelist in Datomic aktiv (access.rule/*) inkl. is-authorized? und create-access-rule!.
+- Teststatus: Suite gruen, Coverage 100% Forms und 100% Lines.
+- Nächster Fokus fuer MVP: Schritt 3 Decision Engine (allow|deny + reason), danach Command-Publish.
+
 ## MVP (Minimum Viable Product)
 - Das System muss laufen und sicher sein
 - Funktionale Anforderungen:

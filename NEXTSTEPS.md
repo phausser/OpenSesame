@@ -11,7 +11,7 @@ Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand a
 
 ## Status-Startpunkt (Kurz)
 - Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
-- Fehlend fuer MVP: NFC-Topic-Vertrag, Whitelist-Entscheidung, Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
+- Fehlend fuer MVP: Decision Engine (allow|deny), Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
 
 ## Schritt 1: Topic-Vertrag und Event-Normalisierung
 Status:
@@ -41,6 +41,17 @@ DoD:
 - README um Topic-Contract erweitert.
 
 ## Schritt 2: Whitelist-Modell in Datomic
+Status:
+- Erledigt.
+
+Nachweis:
+- Datomic-Schema erweitert: access.rule/id, access.rule/device-id, access.rule/tag-id, access.rule/active.
+- Query-Funktion is-authorized?(device-id, tag-id) implementiert (boolean, active=true Match).
+- Rule-Write-Helper create-access-rule! fuer Regelanlage vorhanden.
+- README um Access-Whitelist (MVP Schritt 2) erweitert.
+- Unit-Tests fuer Treffer/Nicht-Treffer/inaktive Regel verifiziert.
+- Coverage verifiziert: 100% Forms und 100% Lines.
+
 Ziel:
 - Minimales Berechtigungsmodell pro Tuer-Device.
 
