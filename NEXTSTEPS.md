@@ -113,6 +113,19 @@ DoD:
 - Retry/Fallback fuer Publish-Fehler klar geloggt.
 
 ## Schritt 5: Audit-Log vervollstaendigen
+Status:
+- Erledigt.
+
+Nachweis:
+- Datomic-Schema um `audit.event/*` erweitert (11 Felder: id, device-id, tag-id, event-timestamp, received-at, decision, reason, source-topic, correlation-id, decided-at, raw-payload).
+- `store-audit-event!` in `open-sesame.db` implementiert (robust, Fehler als Warn-Log).
+- `list-audit-events` in `open-sesame.db` implementiert (sortiert nach decided-at absteigend, Limit 1..500).
+- `process-message!` speichert Audit-Event nach Decision fuer allow und deny.
+- `GET /api/audit` in Handler und Router ergaenzt.
+- Tests: db_test (store/list), mqtt_test (allow + deny Audit), handler_test (GET /api/audit), e2e_test (NFC -> allow -> Audit in DB).
+- README um Audit-Log, neues Schema und API-Endpunkt erweitert.
+- Coverage-Ziel: 100% Forms und 100% Lines.
+
 Ziel:
 - Vollstaendige Nachvollziehbarkeit laut MVP.
 

@@ -137,7 +137,26 @@ Bei `:deny` wird kein Command publiziert.
 Publish-Fehler werden als Fehler geloggt und der Listener bleibt stabil weiterlaufend.
 Bei Publish-Fehlern erfolgen maximal 2 Versuche (1 Retry) bevor der Vorgang als fehlgeschlagen geloggt wird.
 
-Der persistente Audit-Ausbau bleibt in MVP Schritt 5 und ist in Schritt 4 bewusst noch nicht Teil des Datomic-Schemas.
+### Audit-Log (MVP Schritt 5)
+
+Jedes valide NFC-Entscheidungsereignis wird unveraenderlich in Datomic persistiert – unabhaengig davon, ob die Entscheidung `:allow` oder `:deny` ist.
+
+Neue Schema-Felder unter `audit.event/*`:
+
+- `audit.event/id` (UUID, eindeutig)
+- `audit.event/device-id` (String) – Tuer-Device
+- `audit.event/tag-id` (String) – wer hat gescannt
+- `audit.event/event-timestamp` (String) – urspruenglicher Timestamp aus dem NFC-Payload
+- `audit.event/received-at` (Instant) – Server-Empfangszeitpunkt
+- `audit.event/decision` (String: `"allow"` oder `"deny"`)
+- `audit.event/reason` (String: z. B. `"authorized"` oder `"not-authorized"`)
+- `audit.event/source-topic` (String) – MQTT-Topic des eingehenden Events
+- `audit.event/correlation-id` (String) – Verbindung zum Door-Command
+- `audit.event/decided-at` (String, ISO-8601) – Zeitpunkt der Entscheidung
+- `audit.event/raw-payload` (String) – originales Payload zur Unveraenderlichkeit
+
+Die DB-Funktion `store-audit-event!` persistiert ein Audit-Entity robust (Fehler werden als Warnung geloggt, der Listener laeuft weiter).
+Mit `list-audit-events` koennen die letzten N Audit-Events abgefragt werden (sortiert nach `decided-at` absteigend).
 
 ### Linter ausführen
 
@@ -153,6 +172,7 @@ clojure -M:lint
 |---------|---------------|----------------------------------|
 | GET     | `/api/health` | Gibt `{"status": "ok"}` zurück   |
 | GET     | `/api/mqtt/messages` | Liefert persistierte MQTT-Nachrichten (optional `?limit=50`) |
+| GET     | `/api/audit` | Liefert Audit-Events der NFC-Entscheidungen (optional `?limit=50`) |
 | POST    | `/api/echo`   | Spiegelt den JSON-Request-Body   |
 
 Anfragen und Antworten werden automatisch als JSON serialisiert (via Muuntaja).
@@ -180,7 +200,7 @@ open-sesame/
 │   └── handler.clj           # Request-Handler
 ├── resources/
 │   └── datomic/
-│       └── schema.edn        # Datomic-Schema fuer MQTT-Nachrichten und Access-Regeln
+│       └── schema.edn        # Datomic-Schema fuer MQTT-Nachrichten, Access-Regeln und Audit-Events
 └── .github/
     ├── dependabot.yml        # Automatische Dependency-Updates
     └── workflows/

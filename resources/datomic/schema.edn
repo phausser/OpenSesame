@@ -57,29 +57,96 @@
   :db/valueType :db.type/instant
   :db/cardinality :db.cardinality/one
   :db/doc "Zeitpunkt des Empfangs"
-   :db.install/_attribute :db.part/db}
+  :db.install/_attribute :db.part/db}
 
-   {:db/ident :access.rule/id
-    :db/valueType :db.type/uuid
-    :db/cardinality :db.cardinality/one
-    :db/unique :db.unique/identity
-    :db/doc "Eindeutige ID einer Access-Regel"
-    :db.install/_attribute :db.part/db}
+ {:db/ident :access.rule/id
+  :db/valueType :db.type/uuid
+  :db/cardinality :db.cardinality/one
+  :db/unique :db.unique/identity
+  :db/doc "Eindeutige ID einer Access-Regel"
+  :db.install/_attribute :db.part/db}
 
-   {:db/ident :access.rule/device-id
-    :db/valueType :db.type/string
-    :db/cardinality :db.cardinality/one
-    :db/doc "Device-ID fuer die Access-Regel"
-    :db.install/_attribute :db.part/db}
+ {:db/ident :access.rule/device-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Device-ID fuer die Access-Regel"
+  :db.install/_attribute :db.part/db}
 
-   {:db/ident :access.rule/tag-id
-    :db/valueType :db.type/string
-    :db/cardinality :db.cardinality/one
-    :db/doc "NFC Tag-ID fuer die Access-Regel"
-    :db.install/_attribute :db.part/db}
+ {:db/ident :access.rule/tag-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "NFC Tag-ID fuer die Access-Regel"
+  :db.install/_attribute :db.part/db}
 
-   {:db/ident :access.rule/active
-    :db/valueType :db.type/boolean
-    :db/cardinality :db.cardinality/one
-    :db/doc "Kennzeichen, ob die Access-Regel aktiv ist"
-    :db.install/_attribute :db.part/db}]
+ {:db/ident :access.rule/active
+  :db/valueType :db.type/boolean
+  :db/cardinality :db.cardinality/one
+  :db/doc "Kennzeichen, ob die Access-Regel aktiv ist"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/id
+  :db/valueType :db.type/uuid
+  :db/cardinality :db.cardinality/one
+  :db/unique :db.unique/identity
+  :db/doc "Eindeutige ID eines Audit-Events"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/device-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Tuer-Device-ID des Audit-Events"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/tag-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "NFC Tag-ID des Audit-Events"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/event-timestamp
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Urspruenglicher Timestamp aus dem NFC-Payload"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/received-at
+  :db/valueType :db.type/instant
+  :db/cardinality :db.cardinality/one
+  :db/doc "Server-Empfangszeitpunkt des Audit-Events"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/decision
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Entscheidung: allow oder deny"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/reason
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Begruendung der Entscheidung"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/source-topic
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "MQTT-Topic des eingehenden NFC-Events"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/correlation-id
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Korrelations-UUID zur Verknuepfung mit dem Door-Command"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/decided-at
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Entscheidungszeitpunkt als ISO-8601-String"
+  :db.install/_attribute :db.part/db}
+
+ {:db/ident :audit.event/raw-payload
+  :db/valueType :db.type/string
+  :db/cardinality :db.cardinality/one
+  :db/doc "Originales MQTT-Payload als unveraenderlicher String"
+  :db.install/_attribute :db.part/db}]

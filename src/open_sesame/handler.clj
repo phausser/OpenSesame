@@ -30,3 +30,11 @@
      :body {:count (count messages)
             :limit limit
             :messages messages}}))
+
+(defn audit-events [req]
+  (let [limit (parse-positive-int (query-param req "limit") 50)
+        events (db/list-audit-events limit)]
+    {:status 200
+     :body {:count (count events)
+            :limit limit
+            :events events}}))

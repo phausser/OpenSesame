@@ -18,6 +18,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MVP Schritt 1 aktiv: NFC-Topic-Vertrag und Event-Validierung im MQTT-Ingest
 - MVP Schritt 2 aktiv: Access-Whitelist in Datomic fuer Device/Tag-Autorisierung
 - MVP Schritt 4 aktiv: Door-Command-Publish bei allow-Entscheidungen
+- MVP Schritt 5 aktiv: Persistentes Audit-Log fuer NFC-Entscheidungen (allow/deny)
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -53,7 +54,10 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Payload auf action=open, correlation_id und decided_at begrenzen.
   decided_at als ISO-8601 halten, correlation_id als UUID erzeugen.
   Publish in Schritt 4 mit QoS 2 und begrenztem Retry/Fallback umsetzen; Fehler nur loggen, Listener stabil halten.
-  Schritt 4 bewusst ohne persistentes Audit-Modell halten; Audit-Ausbau folgt erst in Schritt 5.
+- Audit-Log (Schritt 5):
+  Bei validen NFC-Entscheidungen (allow/deny) Audit-Event unveraenderlich in Datomic persistieren.
+  Audit-Felder ueber audit.event/* halten und fuer API-Abfragen in open-sesame.db kapseln.
+  Bestehenden Endpunkt /api/audit fuer letzte Events konsistent halten (limit, Struktur).
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
   Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
@@ -83,6 +87,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer Schritt-2-Aenderungen Tests fuer Treffer/Nicht-Treffer/inaktive Regel sicherstellen.
 - Fuer Schritt-4-Aenderungen Tests fuer allow -> publish, deny -> kein publish und Retry/Fallback sicherstellen.
 - Fuer Schritt-4-Aenderungen einen Embedded-Broker-Test fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
+- Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.

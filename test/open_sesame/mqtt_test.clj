@@ -272,6 +272,62 @@
         (is (= :deny (:decision result)))
         (is (zero? @publish-calls))))))
 
+(deftest process-message-nfc-stores-audit-event-for-allow-and-deny
+  (let [audit-stored (atom [])]
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  db/store-audit-event! (fn [ev]
+                                          (swap! audit-stored conj ev)
+                                          true)
+                  mqtt/publish-door-command! (fn [_] :published)
+                  decision/decide (fn [_] {:decision :allow
+                                           :reason :authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-audit"
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "aaaa0001-0000-0000-0000-000000000000"
+                                           :decided-at "2026-04-19T12:00:01Z"})]
+      (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                              :qos 1
+                              :retained? false
+                              :payload "{\"tag_id\":\"tag-audit\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                              :ignore-retained? false
+                              :received-at (Date.)})
+      (is (= 1 (count @audit-stored)))
+      (let [ev (first @audit-stored)]
+        (is (= "front-door" (:device-id ev)))
+        (is (= "tag-audit" (:tag-id ev)))
+        (is (= "2026-04-19T12:00:00Z" (:event-timestamp ev)))
+        (is (inst? (:received-at ev)))
+        (is (= :allow (:decision ev)))
+        (is (= :authorized (:reason ev)))
+        (is (= "devices/front-door/events/nfc" (:source-topic ev)))
+        (is (= "aaaa0001-0000-0000-0000-000000000000" (:correlation-id ev)))
+        (is (= "2026-04-19T12:00:01Z" (:decided-at ev)))
+        (is (string? (:raw-payload ev)))))
+
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  db/store-audit-event! (fn [ev]
+                                          (swap! audit-stored conj ev)
+                                          true)
+                  decision/decide (fn [_] {:decision :deny
+                                           :reason :not-authorized
+                                           :device-id "back-door"
+                                           :tag-id "tag-denied"
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "bbbb0002-0000-0000-0000-000000000000"
+                                           :decided-at "2026-04-19T12:00:02Z"})]
+      (mqtt/process-message! {:msg-topic "/devices/back-door/events/nfc"
+                              :qos 0
+                              :retained? false
+                              :payload "{\"tag_id\":\"tag-denied\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                              :ignore-retained? false
+                              :received-at (Date.)})
+      (is (= 2 (count @audit-stored)))
+      (let [ev (second @audit-stored)]
+        (is (= :deny (:decision ev)))
+        (is (= :not-authorized (:reason ev)))
+        (is (= "/devices/back-door/events/nfc" (:source-topic ev)))))))
+
 (deftest publish-door-command-retries-and-succeeds
   (let [attempts (atom 0)]
     (with-redefs [mqtt/mqtt-client (atom (Object.))

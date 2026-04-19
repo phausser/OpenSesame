@@ -87,6 +87,32 @@
       (log/warn "Skipping MQTT persistence because Datomic is not initialized")
       false)))
 
+(defn store-audit-event! [{:keys [device-id tag-id event-timestamp received-at
+                                  decision reason source-topic correlation-id
+                                  decided-at raw-payload]}]
+  (if-let [connection @conn]
+    (let [tx {:audit.event/id (random-uuid)
+              :audit.event/device-id device-id
+              :audit.event/tag-id tag-id
+              :audit.event/event-timestamp (str event-timestamp)
+              :audit.event/received-at (or received-at (java.util.Date.))
+              :audit.event/decision (name decision)
+              :audit.event/reason (name reason)
+              :audit.event/source-topic source-topic
+              :audit.event/correlation-id correlation-id
+              :audit.event/decided-at decided-at
+              :audit.event/raw-payload raw-payload}]
+      (try
+        (d/transact connection {:tx-data [tx]})
+        true
+        (catch Exception ex
+          (log/warn ex "Failed to store audit event in Datomic"
+                    {:device-id device-id :correlation-id correlation-id})
+          false)))
+    (do
+      (log/warn "Skipping audit event persistence because Datomic is not initialized")
+      false)))
+
 (defn- parse-json-safe [raw]
   (when raw
     (try
@@ -175,4 +201,30 @@
                    (cond-> entity
                      (:mqtt.message/payload-json entity)
                      (update :mqtt.message/payload-json parse-json-safe))))))
+    []))
+
+(defn list-audit-events [limit]
+  (if-let [connection @conn]
+    (let [safe-limit (-> (or limit 50) (max 1) (min 500))
+          rows (d/q {:query '[:find
+                              (pull ?e [:audit.event/id
+                                        :audit.event/device-id
+                                        :audit.event/tag-id
+                                        :audit.event/event-timestamp
+                                        :audit.event/received-at
+                                        :audit.event/decision
+                                        :audit.event/reason
+                                        :audit.event/source-topic
+                                        :audit.event/correlation-id
+                                        :audit.event/decided-at
+                                        :audit.event/raw-payload])
+                              ?decided-at
+                              :in $
+                              :where
+                              [?e :audit.event/decided-at ?decided-at]]
+                     :args [(d/db connection)]})]
+      (->> rows
+           (sort-by (fn [[_ decided-at]] decided-at) #(compare %2 %1))
+           (take safe-limit)
+           (mapv first)))
     []))

@@ -292,3 +292,136 @@
   (with-redefs [d/transact (fn [& _]
                              (throw (ex-info "boom" {})))]
     (is (false? (db/create-access-rule! "door-1" "tag-1")))))
+
+(deftest store-audit-event-covers-no-conn-success-and-failure
+  (is (false? (db/store-audit-event! {:device-id "door-1"
+                                      :tag-id "tag-1"
+                                      :event-timestamp "2026-04-19T12:00:00Z"
+                                      :received-at (java.util.Date.)
+                                      :decision :allow
+                                      :reason :authorized
+                                      :source-topic "devices/door-1/events/nfc"
+                                      :correlation-id "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+                                      :decided-at "2026-04-19T12:00:00Z"
+                                      :raw-payload "{\"tag_id\":\"tag-1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"})))
+
+  (reset! db/conn :conn)
+  (let [tx-seen (atom nil)
+        now (java.util.Date.)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/store-audit-event! {:device-id "door-1"
+                                         :tag-id "tag-1"
+                                         :event-timestamp "2026-04-19T12:00:00Z"
+                                         :received-at now
+                                         :decision :allow
+                                         :reason :authorized
+                                         :source-topic "devices/door-1/events/nfc"
+                                         :correlation-id "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"
+                                         :decided-at "2026-04-19T12:00:01Z"
+                                         :raw-payload "{\"tag_id\":\"tag-1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"})))
+      (is (uuid? (:audit.event/id @tx-seen)))
+      (is (= "door-1" (:audit.event/device-id @tx-seen)))
+      (is (= "tag-1" (:audit.event/tag-id @tx-seen)))
+      (is (= "2026-04-19T12:00:00Z" (:audit.event/event-timestamp @tx-seen)))
+      (is (= now (:audit.event/received-at @tx-seen)))
+      (is (= "allow" (:audit.event/decision @tx-seen)))
+      (is (= "authorized" (:audit.event/reason @tx-seen)))
+      (is (= "devices/door-1/events/nfc" (:audit.event/source-topic @tx-seen)))
+      (is (= "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb" (:audit.event/correlation-id @tx-seen)))
+      (is (= "2026-04-19T12:00:01Z" (:audit.event/decided-at @tx-seen)))
+      (is (string? (:audit.event/raw-payload @tx-seen)))))
+
+  (let [tx-seen (atom nil)]
+    (with-redefs [d/transact (fn [_ {:keys [tx-data]}]
+                               (reset! tx-seen (first tx-data))
+                               :ok)]
+      (is (true? (db/store-audit-event! {:device-id "door-2"
+                                         :tag-id "tag-2"
+                                         :event-timestamp 1760000000000
+                                         :received-at nil
+                                         :decision :deny
+                                         :reason :not-authorized
+                                         :source-topic "/devices/door-2/events/nfc"
+                                         :correlation-id "cccccccc-cccc-cccc-cccc-cccccccccccc"
+                                         :decided-at "2026-04-19T12:00:02Z"
+                                         :raw-payload "{\"tag_id\":\"tag-2\",\"timestamp\":1760000000000}"})))
+      (is (= "deny" (:audit.event/decision @tx-seen)))
+      (is (= "not-authorized" (:audit.event/reason @tx-seen)))
+      (is (inst? (:audit.event/received-at @tx-seen)))))
+
+  (with-redefs [d/transact (fn [& _]
+                             (throw (ex-info "boom" {})))]
+    (is (false? (db/store-audit-event! {:device-id "door-1"
+                                        :tag-id "tag-1"
+                                        :event-timestamp "2026-04-19T12:00:00Z"
+                                        :received-at (java.util.Date.)
+                                        :decision :allow
+                                        :reason :authorized
+                                        :source-topic "devices/door-1/events/nfc"
+                                        :correlation-id "dddddddd-dddd-dddd-dddd-dddddddddddd"
+                                        :decided-at "2026-04-19T12:00:00Z"
+                                        :raw-payload "{}"}))))
+
+  (reset! db/conn nil))
+
+(deftest list-audit-events-covers-no-conn-sorting-and-limit
+  (is (= [] (db/list-audit-events 10)))
+
+  (reset! db/conn :conn)
+  (let [e1 {:audit.event/id "id-1"
+            :audit.event/device-id "door-1"
+            :audit.event/tag-id "tag-1"
+            :audit.event/event-timestamp "2026-04-19T10:00:00Z"
+            :audit.event/received-at (java.util.Date. 1000)
+            :audit.event/decision "allow"
+            :audit.event/reason "authorized"
+            :audit.event/source-topic "devices/door-1/events/nfc"
+            :audit.event/correlation-id "e1-corr"
+            :audit.event/decided-at "2026-04-19T12:00:01Z"
+            :audit.event/raw-payload "{}"}
+        e2 {:audit.event/id "id-2"
+            :audit.event/device-id "door-2"
+            :audit.event/tag-id "tag-2"
+            :audit.event/event-timestamp "2026-04-19T11:00:00Z"
+            :audit.event/received-at (java.util.Date. 2000)
+            :audit.event/decision "deny"
+            :audit.event/reason "not-authorized"
+            :audit.event/source-topic "/devices/door-2/events/nfc"
+            :audit.event/correlation-id "e2-corr"
+            :audit.event/decided-at "2026-04-19T12:00:02Z"
+            :audit.event/raw-payload "{}"}
+        e3 {:audit.event/id "id-3"
+            :audit.event/device-id "door-3"
+            :audit.event/tag-id "tag-3"
+            :audit.event/event-timestamp "2026-04-19T12:00:00Z"
+            :audit.event/received-at (java.util.Date. 3000)
+            :audit.event/decision "allow"
+            :audit.event/reason "authorized"
+            :audit.event/source-topic "devices/door-3/events/nfc"
+            :audit.event/correlation-id "e3-corr"
+            :audit.event/decided-at "2026-04-19T12:00:03Z"
+            :audit.event/raw-payload "{}"}]
+    (with-redefs [d/db (fn [_] :db)
+                  d/q (fn [_]
+                        [[e1 "2026-04-19T12:00:01Z"]
+                         [e2 "2026-04-19T12:00:02Z"]
+                         [e3 "2026-04-19T12:00:03Z"]])]
+      (let [res-all (db/list-audit-events 10)
+            res-one (db/list-audit-events 1)
+            res-min (db/list-audit-events 0)
+            res-max (db/list-audit-events 999)
+            res-default (db/list-audit-events nil)]
+        (is (= 3 (count res-all)))
+        (is (= "id-3" (:audit.event/id (first res-all))) "Neuestes zuerst")
+        (is (= "id-1" (:audit.event/id (last res-all))))
+        (is (= 1 (count res-one)))
+        (is (= "id-3" (:audit.event/id (first res-one))))
+        (is (= 1 (count res-min)) "Mindest-Limit 1")
+        (is (= 3 (count res-max)))
+        (is (= 3 (count res-default)))
+        (is (= "allow" (:audit.event/decision (first res-all))))
+        (is (= "authorized" (:audit.event/reason (first res-all)))))))
+
+  (reset! db/conn nil))

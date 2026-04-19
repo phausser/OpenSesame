@@ -34,3 +34,18 @@
         (is (= 3 (get-in res-default [:body :count])))
         (is (= 2 (get-in res-valid [:body :limit])))
         (is (= 50 (get-in res-invalid [:body :limit])))))))
+
+(deftest audit-events-uses-default-and-parsed-limit
+  (let [seen-limits (atom [])]
+    (with-redefs [db/list-audit-events (fn [limit]
+                                         (swap! seen-limits conj limit)
+                                         (vec (repeat (min limit 2) {:audit.event/id "x"})))]
+      (let [res-default (handler/audit-events {})
+            res-valid (handler/audit-events {:query-string "limit=1"})
+            res-invalid (handler/audit-events {:query-string "limit=abc"})]
+        (is (= [50 1 50] @seen-limits))
+        (is (= 200 (:status res-default)))
+        (is (= 2 (get-in res-default [:body :count])))
+        (is (= 1 (get-in res-valid [:body :limit])))
+        (is (= 50 (get-in res-invalid [:body :limit])))
+        (is (contains? (get-in res-default [:body]) :events))))))

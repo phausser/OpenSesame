@@ -9,6 +9,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - MQTT-Listener mit lokaler Datomic-Persistenz
 - Access-Whitelist in Datomic (Schritt 2) fuer Device/Tag-Autorisierung
 - Door-Command-Publish in MQTT (Schritt 4) fuer allow-Entscheidungen
+- Persistentes Audit-Log in Datomic (Schritt 5) fuer allow/deny-Nachvollziehbarkeit
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -48,6 +49,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Neue Endpunkte in open-sesame.router registrieren und in open-sesame.handler implementieren.
 - Handler liefern konsistente Ring-Responses mit :status und :body.
 - JSON-Parsing und Encoding ueber Muuntaja-Middleware laufen lassen.
+- Fuer Audit-Abfragen den bestehenden Endpunkt `GET /api/audit` konsistent halten (limit-Parameter, stabile Response-Struktur).
 - Bei API-Aenderungen README-Endpunkte aktualisieren.
 
 ## MQTT-Richtlinien
@@ -64,6 +66,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Door-Command-Publish in Schritt 4 mit QoS 2 senden.
 - Publish-Fehler duerfen den Listener nicht abbrechen; Retry/Fallback klar loggen.
 - In Schritt 4 hoechstens begrenzte Retries einsetzen; aktueller Standard sind 2 Versuche total.
+- In Schritt 5 bei validen NFC-Entscheidungen (allow und deny) ein Audit-Event persistieren.
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -73,6 +76,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Access-Regeln in Schritt 2 nur ueber access.rule/id, access.rule/device-id, access.rule/tag-id, access.rule/active modellieren.
 - Autorisierung in Schritt 2 nur als boolean Query halten (is-authorized?); keine allow/deny-Reason-Engine in db.clj vorziehen.
 - Device-ID und Tag-ID in Autorisierungschecks case-sensitiv behandeln.
+- Audit-Events in Schritt 5 ausschliesslich ueber audit.event/* Attribute modellieren und unveraenderlich schreiben.
 
 ## Validierung vor Abschluss
 - clojure -M:lint erfolgreich ausfuehren.
@@ -85,6 +89,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Fuer Schritt-2-Aenderungen mindestens Tests fuer Treffer, Nicht-Treffer und inaktive Access-Regel abdecken.
 - Fuer Schritt-4-Aenderungen mindestens Tests fuer allow -> command publish, deny -> kein publish und Publish-Fehler/Retry sicherstellen.
 - Fuer Schritt-4-Aenderungen Embedded-Broker-Integrationstest fuer NFC -> allow -> Command mitziehen.
+- Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.

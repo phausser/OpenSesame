@@ -179,6 +179,16 @@
               (let [result (decision/decide {:device-id device-id
                                              :tag-id (:tag_id json)
                                              :timestamp (:timestamp json)})]
+                (db/store-audit-event! {:device-id (:device-id result)
+                                        :tag-id (:tag-id result)
+                                        :event-timestamp (:timestamp result)
+                                        :received-at received-at
+                                        :decision (:decision result)
+                                        :reason (:reason result)
+                                        :source-topic msg-topic
+                                        :correlation-id (:correlation-id result)
+                                        :decided-at (:decided-at result)
+                                        :raw-payload payload})
                 (if (= :allow (:decision result))
                   (do
                     (publish-door-command! {:device-id (:device-id result)
