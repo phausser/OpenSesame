@@ -37,6 +37,20 @@ Eingehende Nachrichten werden als JSON geparst und im Server-Log ausgegeben.
 Bei ungültigem JSON wird eine Warnung mit Roh-Payload geloggt.
 Zusätzlich werden MQTT-Nachrichten in einer lokalen Datomic-Datenbank gespeichert.
 
+### NFC Topic-Contract (MVP Schritt 1)
+
+Fuer NFC-Events gilt der Topic-Vertrag:
+
+- `devices/{device-id}/events/nfc` (optional mit fuehrendem `/`)
+
+Erwartete Payload-Felder:
+
+- `tag_id` als nicht-leerer String
+- `timestamp` als ISO-8601-String (z. B. `2026-04-19T12:00:00Z`) oder Epoch in Millisekunden
+
+Wenn ein NFC-Event den Vertrag nicht erfuellt (ungueltiges JSON, fehlende oder ungueltige Felder), wird es als `rejected` geloggt.
+Rejections werden in Schritt 1 nicht separat als eigene NFC-Entitaet persistiert; der bestehende MQTT-Persistenzpfad bleibt unveraendert.
+
 Optional konfigurierbar per Umgebungsvariablen:
 
 - `MQTT_BROKER_URI` (Standard: `tcp://localhost:1883`)

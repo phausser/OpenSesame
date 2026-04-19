@@ -54,7 +54,31 @@
   (is (= 2 (#'mqtt/bounded-qos 9)))
 
   (is (= {:json {:a 1}} (#'mqtt/parse-json-payload "{\"a\":1}")))
-  (is (string? (:json-error (#'mqtt/parse-json-payload "{bad")))))
+  (is (string? (:json-error (#'mqtt/parse-json-payload "{bad"))))
+
+  (is (= "door-1" (#'mqtt/nfc-topic-device-id "devices/door-1/events/nfc")))
+  (is (= "door-2" (#'mqtt/nfc-topic-device-id "/devices/door-2/events/nfc")))
+  (is (nil? (#'mqtt/nfc-topic-device-id "/devices/door-1/events/temp")))
+
+  (is (= {:valid? true}
+         (#'mqtt/validate-nfc-event {:tag_id "abc-123"
+                                     :timestamp "2026-04-19T12:00:00Z"})))
+  (is (= {:valid? true}
+         (#'mqtt/validate-nfc-event {:tag_id "abc-123"
+                                     :timestamp 1760000000000})))
+  (is (= {:valid? false :reason :missing_tag_id}
+         (#'mqtt/validate-nfc-event {:timestamp "2026-04-19T12:00:00Z"})))
+  (is (= {:valid? false :reason :invalid_tag_id}
+         (#'mqtt/validate-nfc-event {:tag_id 123
+                                     :timestamp "2026-04-19T12:00:00Z"})))
+  (is (= {:valid? false :reason :missing_timestamp}
+         (#'mqtt/validate-nfc-event {:tag_id "abc-123"})))
+  (is (= {:valid? false :reason :invalid_timestamp}
+         (#'mqtt/validate-nfc-event {:tag_id "abc-123"
+                                     :timestamp "not-a-ts"})))
+
+  (is (false? (#'mqtt/valid-epoch-millis? (inc (bigint Long/MAX_VALUE)))))
+  (is (false? (#'mqtt/valid-epoch-millis? (dec (bigint Long/MIN_VALUE))))))
 
 (deftest message-to-string-and-client-id
   (let [msg (MqttMessage. (.getBytes "{\"a\":1}" StandardCharsets/UTF_8))]
@@ -94,6 +118,40 @@
       (is (= 2 (count @stored)))
       (is (= "d1" (get-in @stored [0 :json-payload :deviceId])))
       (is (string? (get-in @stored [1 :json-error]))))))
+
+(deftest process-message-handles-nfc-topic-contract
+  (let [stored (atom [])]
+    (with-redefs [db/store-mqtt-message! (fn [m]
+                                           (swap! stored conj m)
+                                           true)]
+      (is (= :processed
+             (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                     :qos 1
+                                     :retained? false
+                                     :payload "{\"tag_id\":\"a1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                     :ignore-retained? false
+                                     :received-at (Date.)})))
+
+      (is (= :processed
+             (mqtt/process-message! {:msg-topic "/devices/back-door/events/nfc"
+                                     :qos 1
+                                     :retained? false
+                                     :payload "{\"tag_id\":123,\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                     :ignore-retained? false
+                                     :received-at (Date.)})))
+
+      (is (= :processed
+             (mqtt/process-message! {:msg-topic "/devices/back-door/events/nfc"
+                                     :qos 1
+                                     :retained? false
+                                     :payload "{bad"
+                                     :ignore-retained? false
+                                     :received-at (Date.)})))
+
+      (is (= 3 (count @stored)))
+      (is (= "a1" (get-in @stored [0 :json-payload :tag_id])))
+      (is (= 123 (get-in @stored [1 :json-payload :tag_id])))
+      (is (string? (get-in @stored [2 :json-error]))))))
 
 (deftest start-and-stop-with-auth-and-bounded-qos
   (let [port (free-port)

@@ -25,6 +25,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - App mit Port: PORT=8080 clojure -M:run
 - Lint: clojure -M:lint
 - E2E-Test: clojure -M:test
+- Coverage: DATOMIC_STORAGE_DIR=$(mktemp -d /tmp/open-sesame-cov-XXXXXX) clojure -M:coverage
 
 ## Struktur und Verantwortlichkeiten
 - Routing nur in open-sesame.router pflegen.
@@ -52,6 +53,9 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - QoS strikt auf 0..2 begrenzen.
 - Ungueltige Payloads robust behandeln und als Warnung loggen.
 - Broker-Unterbrechungen als erwartbaren Fehlerfall behandeln.
+- NFC-Contract fuer Schritt 1 respektieren: devices/{device-id}/events/nfc (optional mit fuehrendem /).
+- NFC-Payload validieren: tag_id als nicht-leerer String, timestamp als ISO-8601 oder Epoch-Millis.
+- Ungueltige NFC-Events als rejected loggen; in Schritt 1 keine separate NFC-Persistenz einführen.
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -65,6 +69,8 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Bei API-Aenderungen Endpunkte manuell testen.
 - Bei Persistenz-Aenderungen Datomic-Start plus Schema-Transact pruefen.
 - Dokumentation bei Verhaltensaenderungen aktualisieren.
+- Bei Coverage-Laeufen immer frisches DATOMIC_STORAGE_DIR verwenden, um lokale .lock-Konflikte zu vermeiden.
+- Zielwert fuer Coverage bleibt 100% (Forms und Lines).
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.

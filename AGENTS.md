@@ -15,6 +15,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MQTT-Listener mit Paho
 - Logging mit Timbre
 - Lokale Datomic-Persistenz fuer MQTT-Nachrichten
+- MVP Schritt 1 aktiv: NFC-Topic-Vertrag und Event-Validierung im MQTT-Ingest
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -43,6 +44,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Route in router ergaenzen, Handler in handler implementieren, README aktualisieren.
 - MQTT-Features:
   Robust gegenueber ungueltigen Payloads und Broker-Unterbrechungen.
+- NFC-Events (Schritt 1):
+  Nur devices/{device-id}/events/nfc fachlich validieren; tag_id (nicht-leerer String) und timestamp (ISO-8601 oder Epoch-Millis) pruefen; ungueltige Events als rejected loggen.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
 - Konfiguration:
@@ -62,6 +65,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Bei API-Aenderungen Endpunkte manuell testen
 - Bei Persistenz-Aenderungen Datomic-Start und Schema-Transact pruefen
 - Dokumentation bei Verhaltensaenderungen anpassen
+- Fuer clojure -M:coverage ein frisches DATOMIC_STORAGE_DIR verwenden, um Datomic-.lock-Konflikte zu vermeiden.
+- Coverage-Ziel: 100% Forms und 100% Lines.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.

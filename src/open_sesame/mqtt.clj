@@ -4,6 +4,7 @@
             [open-sesame.db :as db]
             [taoensso.timbre :as log])
   (:import (java.nio.charset StandardCharsets)
+           (java.time Instant)
            (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient
                                            MqttConnectOptions MqttMessage)
            (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
@@ -11,6 +12,8 @@
 (def default-broker-uri "tcp://localhost:1883")
 (def default-topic "/devices/#")
 (def default-qos 0)
+
+(def ^:private nfc-topic-pattern #"^/?devices/([^/]+)/events/nfc$")
 
 (def mqtt-client (atom nil))
 
@@ -48,8 +51,53 @@
     (catch Exception ex
       {:json-error (.getMessage ex)})))
 
+(defn- nfc-topic-device-id [topic]
+  (some->> (re-matches nfc-topic-pattern topic)
+           second
+           env-blank->nil))
+
+(defn- valid-tag-id? [tag-id]
+  (and (string? tag-id)
+       (not (str/blank? tag-id))))
+
+(defn- valid-iso-8601? [timestamp]
+  (when (string? timestamp)
+    (try
+      (Instant/parse timestamp)
+      true
+      (catch Exception _
+        false))))
+
+(defn- valid-epoch-millis? [timestamp]
+  (and (integer? timestamp)
+       (<= timestamp Long/MAX_VALUE)
+       (>= timestamp Long/MIN_VALUE)))
+
+(defn- validate-nfc-event [json]
+  (cond
+    (not (map? json))
+    {:valid? false :reason :invalid_json}
+
+    (not (contains? json :tag_id))
+    {:valid? false :reason :missing_tag_id}
+
+    (not (valid-tag-id? (:tag_id json)))
+    {:valid? false :reason :invalid_tag_id}
+
+    (not (contains? json :timestamp))
+    {:valid? false :reason :missing_timestamp}
+
+    (or (valid-iso-8601? (:timestamp json))
+        (valid-epoch-millis? (:timestamp json)))
+    {:valid? true}
+
+    :else
+    {:valid? false :reason :invalid_timestamp}))
+
 (defn process-message! [{:keys [msg-topic qos retained? payload ignore-retained? received-at]}]
-  (let [base-log {:topic msg-topic
+  (let [device-id (nfc-topic-device-id msg-topic)
+        nfc-topic? (some? device-id)
+        base-log {:topic msg-topic
                   :qos qos
                   :retained retained?}]
     (if (and ignore-retained? retained?)
@@ -65,8 +113,26 @@
           :json-payload json
           :json-error json-error
           :received-at received-at})
-        (if json
+        (cond
+          nfc-topic?
+          (let [{:keys [valid? reason]} (validate-nfc-event json)]
+            (if valid?
+              (log/info "MQTT NFC event"
+                        (assoc base-log
+                               :device-id device-id
+                               :payload {:tag_id (:tag_id json)
+                                         :timestamp (:timestamp json)}))
+              (log/warn "MQTT NFC event rejected"
+                        (assoc base-log
+                               :device-id device-id
+                               :reason reason
+                               :payload payload
+                               :json-error json-error))))
+
+          json
           (log/info "MQTT message" (assoc base-log :payload json))
+
+          :else
           (log/warn "MQTT payload is not valid JSON"
                     (assoc base-log
                            :payload payload

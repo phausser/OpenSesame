@@ -1,0 +1,200 @@
+# NEXT STEPS
+
+## Zielbild
+Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand auf MVP-Niveau zu bringen.
+
+## Arbeitsprinzipien
+- Kleine Inkremente, jeweils in 1 PR.
+- Jeder Schritt liefert nutzbaren Mehrwert.
+- Nach jedem Schritt: Tests, Doku, kurze manuelle Verifikation.
+- Keine grossen Refactorings nebenbei.
+
+## Status-Startpunkt (Kurz)
+- Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
+- Fehlend fuer MVP: NFC-Topic-Vertrag, Whitelist-Entscheidung, Door-Command Publish, TLS/ACL, Audit-Felder, Device-Simulator als separater Baustein.
+
+## Schritt 1: Topic-Vertrag und Event-Normalisierung
+Status:
+- Erledigt.
+
+Nachweis:
+- Topic-Contract fuer NFC implementiert: devices/{device-id}/events/nfc (optional mit fuehrendem /).
+- Payload-Validierung aktiv: tag_id als nicht-leerer String, timestamp als ISO-8601 oder Epoch-Millis.
+- Ungueltige NFC-Events werden als rejected geloggt.
+- Unit-Tests fuer gueltige/ungueltige NFC-Events erweitert.
+- README um NFC-Topic-Contract erweitert.
+- Coverage verifiziert: 100% Forms und 100% Lines.
+
+Ziel:
+- Eindeutiger Contract fuer NFC-Ereignisse.
+
+Umfang:
+- Eingehende Topics nur fuer NFC-Flows auswerten:
+  - devices/{device-id}/events/nfc
+- Payload-Validierung:
+  - tag_id (string)
+  - timestamp (ISO-8601 oder epoch)
+- Ungueltige Events als rejected loggen.
+
+DoD:
+- Unit-Tests fuer gueltige/ungueltige NFC-Events.
+- README um Topic-Contract erweitert.
+
+## Schritt 2: Whitelist-Modell in Datomic
+Ziel:
+- Minimales Berechtigungsmodell pro Tuer-Device.
+
+Umfang:
+- Neues Schema:
+  - access.rule/id
+  - access.rule/device-id
+  - access.rule/tag-id
+  - access.rule/active
+- Query-Funktion:
+  - is-authorized?(device-id, tag-id)
+
+DoD:
+- Schema dokumentiert.
+- Tests fuer Treffer/Nicht-Treffer/inaktive Regel.
+
+## Schritt 3: Decision Engine (allow/deny)
+Ziel:
+- Backend entscheidet pro NFC-Event.
+
+Umfang:
+- Entscheidungsfunktion:
+  - Input: device-id, tag-id, timestamp
+  - Output: allow|deny + reason
+- Bei allow: Rueckgabe fuer Command-Publish vorbereiten.
+- Bei deny: nur Audit-Log.
+
+DoD:
+- Unit-Tests fuer allow/deny/reason.
+- Keine Seiteneffekte ausser klaren Logs/Persistenz.
+
+## Schritt 4: Door Command Publish
+Ziel:
+- Bei Freigabe aktiver Befehl an Device.
+
+Umfang:
+- Publish auf:
+  - devices/{device-id}/commands/door
+- Payload:
+  - action: open
+  - correlation_id
+  - decided_at
+
+DoD:
+- Integrationstest mit Embedded Broker:
+  - NFC-Event -> allow -> Command gesendet.
+- Retry/Fallback fuer Publish-Fehler klar geloggt.
+
+## Schritt 5: Audit-Log vervollstaendigen
+Ziel:
+- Vollstaendige Nachvollziehbarkeit laut MVP.
+
+Umfang:
+- Audit-Entity/Felder:
+  - who (tag_id)
+  - when (event timestamp + server received_at)
+  - door (device-id)
+  - result (allow|deny)
+  - reason
+  - source topic
+  - raw payload
+- Immutable Schreibweise beibehalten.
+
+DoD:
+- Query fuer letzte Audit-Events.
+- Tests auf Vollstaendigkeit der Felder.
+
+## Schritt 6: MQTT Security Baseline (MVP)
+Ziel:
+- Mindestschutz im lokalen/prod-nahen Betrieb.
+
+Umfang:
+- TLS aktivieren (Broker listener + cert config).
+- allow_anonymous false.
+- Pro-Device Credentials + ACL:
+  - Device darf nur eigene events publishen.
+  - Device darf nur eigenes commands topic lesen.
+- Backend-Client mit eigener Rolle.
+
+DoD:
+- Beispiel-ACL-Datei und Dokumentation.
+- Negativtest: fremdes Topic wird geblockt.
+
+## Schritt 7: Message-Authentizitaet (leichtgewichtig)
+Ziel:
+- Eingehende Nachrichten serverseitig validieren.
+
+Umfang:
+- Optionales HMAC-Feld im Payload/Header.
+- Server prueft HMAC vor Entscheidung.
+- Bei Fehlschlag: deny + audit reason invalid_signature.
+
+DoD:
+- Tests fuer valid/invalid/missing HMAC.
+- Feature per ENV schaltbar (MVP pragmatisch).
+
+## Schritt 8: 10-Device-Simulator als eigener Baustein
+Ziel:
+- Reproduzierbarer Last-/Flow-Test ausserhalb von Unit-Tests.
+
+Umfang:
+- Kleines Clojure Tool/Namespace:
+  - startet 10 simulierte Devices
+  - sendet NFC-Events im Intervall
+- Konfigurierbar per ENV.
+
+DoD:
+- Startbefehl dokumentiert.
+- End-to-end Nachweis: Events + Entscheidungen + Commands.
+
+## Schritt 9: Compose-Stack ohne Handarbeit
+Ziel:
+- "Keine manuelle Konfiguration notwendig" praktisch erreichen.
+
+Umfang:
+- docker-compose fuer:
+  - broker
+  - backend
+  - datomic storage volume
+- .env.example
+- Start mit einem Kommando.
+
+DoD:
+- Frischer Start auf leerem System mit klarer Anleitung.
+- Healthcheck-Endpunkte vorhanden.
+
+## Schritt 10: Abschluss-MVP Checkliste
+Ziel:
+- Formale Abnahme gegen [LEVELS.md](LEVELS.md).
+
+Umfang:
+- Tabelle:
+  - Anforderung
+  - Status
+  - Nachweis (Test/Log/Screenshot/Command)
+- Offene Punkte markieren.
+
+DoD:
+- MVP-Review ohne unklare Restfragen.
+
+## Reihenfolge (empfohlen)
+1. Schritt 1
+2. Schritt 2
+3. Schritt 3
+4. Schritt 4
+5. Schritt 5
+6. Schritt 6
+7. Schritt 7
+8. Schritt 8
+9. Schritt 9
+10. Schritt 10
+
+## Pro Schritt Mindest-Validierung
+- clojure -M:lint
+- clojure -M:test
+- (falls relevant) clojure -M:coverage
+- Kurzer manueller Happy-Path gegen lokalen Broker
