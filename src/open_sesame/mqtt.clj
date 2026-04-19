@@ -14,6 +14,7 @@
 (def default-topic "/devices/#")
 (def default-qos 0)
 (def command-qos 2)
+(def command-publish-max-attempts 2)
 
 (def ^:private nfc-topic-pattern #"^/?devices/([^/]+)/events/nfc$")
 
@@ -96,6 +97,9 @@
     :else
     {:valid? false :reason :invalid_timestamp}))
 
+(defn- do-publish! [client topic message]
+  (.publish client topic message))
+
 (defn publish-door-command!
   [{:keys [device-id correlation-id decided-at]}]
   (let [topic (str "devices/" device-id "/commands/door")
@@ -105,29 +109,48 @@
         message (doto (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))
                   (.setQos command-qos)
                   (.setRetained false))]
-    (try
-      (if-let [client @mqtt-client]
-        (do
-          (.publish ^MqttClient client topic message)
-          (log/info "MQTT door command published"
-                    {:topic topic
-                     :qos command-qos
-                     :device-id device-id
-                     :correlation-id correlation-id})
-          :published)
-        (do
-          (log/error "MQTT door command publish failed"
-                     {:topic topic
-                      :device-id device-id
-                      :correlation-id correlation-id
-                      :reason :mqtt-client-not-running})
-          :failed))
-      (catch Exception ex
-        (log/error ex "MQTT door command publish failed"
+    (if-let [client @mqtt-client]
+      (loop [attempt 1]
+        (let [result (try
+                       (do-publish! client topic message)
+                       {:ok? true}
+                       (catch Exception ex
+                         {:ok? false :exception ex}))]
+          (if (:ok? result)
+            (do
+              (log/info "MQTT door command published"
+                        {:topic topic
+                         :qos command-qos
+                         :device-id device-id
+                         :correlation-id correlation-id
+                         :attempt attempt
+                         :max-attempts command-publish-max-attempts})
+              :published)
+            (if (< attempt command-publish-max-attempts)
+              (do
+                (log/warn (:exception result) "MQTT door command publish retry"
+                          {:topic topic
+                           :device-id device-id
+                           :correlation-id correlation-id
+                           :attempt attempt
+                           :max-attempts command-publish-max-attempts
+                           :reason :publish-exception})
+                (recur (inc attempt)))
+              (do
+                (log/error (:exception result) "MQTT door command publish failed"
+                           {:topic topic
+                            :device-id device-id
+                            :correlation-id correlation-id
+                            :attempt attempt
+                            :max-attempts command-publish-max-attempts
+                            :reason :publish-exception})
+                :failed)))))
+      (do
+        (log/error "MQTT door command publish failed"
                    {:topic topic
                     :device-id device-id
                     :correlation-id correlation-id
-                    :reason :publish-exception})
+                    :reason :mqtt-client-not-running})
         :failed))))
 
 (defn process-message! [{:keys [msg-topic qos retained? payload ignore-retained? received-at]}]

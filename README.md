@@ -135,6 +135,7 @@ Bei einer `:allow`-Entscheidung publiziert das Backend einen aktiven Door-Comman
 
 Bei `:deny` wird kein Command publiziert.
 Publish-Fehler werden als Fehler geloggt und der Listener bleibt stabil weiterlaufend.
+Bei Publish-Fehlern erfolgen maximal 2 Versuche (1 Retry) bevor der Vorgang als fehlgeschlagen geloggt wird.
 
 Der persistente Audit-Ausbau bleibt in MVP Schritt 5 und ist in Schritt 4 bewusst noch nicht Teil des Datomic-Schemas.
 

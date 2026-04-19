@@ -272,6 +272,38 @@
         (is (= :deny (:decision result)))
         (is (zero? @publish-calls))))))
 
+(deftest publish-door-command-retries-and-succeeds
+  (let [attempts (atom 0)]
+    (with-redefs [mqtt/mqtt-client (atom (Object.))
+                  mqtt/do-publish! (fn [_ _ _]
+                                     (swap! attempts inc)
+                                     (when (= 1 @attempts)
+                                       (throw (ex-info "temporary publish failure" {}))))]
+      (is (= :published
+             (mqtt/publish-door-command! {:device-id "front-door"
+                                          :correlation-id "77777777-7777-7777-7777-777777777777"
+                                          :decided-at "2026-04-19T12:00:00Z"})))
+      (is (= 2 @attempts)))))
+
+(deftest publish-door-command-fails-after-max-attempts
+  (let [attempts (atom 0)]
+    (with-redefs [mqtt/mqtt-client (atom (Object.))
+                  mqtt/do-publish! (fn [_ _ _]
+                                     (swap! attempts inc)
+                                     (throw (ex-info "publish failure" {})))]
+      (is (= :failed
+             (mqtt/publish-door-command! {:device-id "front-door"
+                                          :correlation-id "88888888-8888-8888-8888-888888888888"
+                                          :decided-at "2026-04-19T12:00:00Z"})))
+      (is (= mqtt/command-publish-max-attempts @attempts)))))
+
+(deftest publish-door-command-fails-when-client-not-running
+  (with-redefs [mqtt/mqtt-client (atom nil)]
+    (is (= :failed
+           (mqtt/publish-door-command! {:device-id "front-door"
+                                        :correlation-id "99999999-9999-9999-9999-999999999999"
+                                        :decided-at "2026-04-19T12:00:00Z"})))))
+
 (deftest e2e-nfc-allow-publishes-door-command
   (let [port (free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
