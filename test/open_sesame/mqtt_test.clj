@@ -729,8 +729,22 @@
                             (= topic forbidden-topic) (.countDown forbidden-latch)))
                         (deliveryComplete [_ _])))
 
-        ;; Give the container a brief moment to start listening before connect attempts.
-        (Thread/sleep 800)
+        ;; Give the container time to start listening before connect attempts.
+        (let [max-retries 10
+              retry-delay 200]
+          (loop [attempt 0]
+            (try
+              (let [test-client (MqttClient. broker-uri (str "connectivity-test-" (random-uuid)) (MemoryPersistence.))]
+                (.connect test-client (connect-options "backend" "backend-secret"))
+                (.disconnect test-client)
+                (.close test-client))
+              (catch Exception ex
+                (if (< attempt max-retries)
+                  (do
+                    (Thread/sleep retry-delay)
+                    (recur (inc attempt)))
+                  (throw (Exception. (str "Broker failed to become ready after " max-retries
+                                          " attempts: " (.getMessage ex)))))))))
 
         (.connect subscriber (connect-options "backend" "backend-secret"))
         (.subscribe subscriber "devices/+/events/#" 1)
