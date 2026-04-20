@@ -699,23 +699,26 @@
           forbidden-msg (MqttMessage. (.getBytes "{\"tag_id\":\"b\",\"timestamp\":\"2026-04-19T12:00:00Z\"}" StandardCharsets/UTF_8))]
       (spit conf-path (build-mosquitto-conf port))
       (spit acl-path (build-mosquitto-acl))
+      ;; Override the entrypoint so mosquitto_passwd runs as root (UID 0) rather
+      ;; than being su-exec'd to the mosquitto user (UID 1883) by
+      ;; docker-entrypoint.sh.  Without this, UID 1883 cannot write to the
+      ;; host-owned directory and the passwords file is never created.  Docker
+      ;; then silently mounts a directory (not a file) at the container path,
+      ;; causing Mosquitto to report "Unable to open pwfile".
+      ;; The broker's own entrypoint later chowns the file to mosquitto:mosquitto,
+      ;; so Mosquitto can read it even with the default 0600 mode.
       (let [create-backend (docker-run! "run" "--rm"
+                                        "--entrypoint" "mosquitto_passwd"
                                         "-v" (str test-dir ":/work")
                                         "eclipse-mosquitto:2"
-                                        "mosquitto_passwd" "-b" "-c" "/work/passwords" "backend" "backend-secret")
+                                        "-b" "-c" "/work/passwords" "backend" "backend-secret")
             create-device-a (docker-run! "run" "--rm"
+                                         "--entrypoint" "mosquitto_passwd"
                                          "-v" (str test-dir ":/work")
                                          "eclipse-mosquitto:2"
-                                         "mosquitto_passwd" "-b" "/work/passwords" "device-a" "device-a-secret")]
+                                         "-b" "/work/passwords" "device-a" "device-a-secret")]
         (is (zero? (:exit create-backend)) (:err create-backend))
         (is (zero? (:exit create-device-a)) (:err create-device-a)))
-
-      ;; mosquitto_passwd runs as root inside the container (the image's default user
-      ;; when overriding the command) and creates a root-owned 0600 file.  The broker
-      ;; entrypoint drops privileges to the mosquitto user (UID 1883) via su-exec
-      ;; before starting mosquitto, so a root-owned 0600 file is unreadable.
-      ;; Widening to 0644 allows the unprivileged process to read the hashed credentials.
-      (sh/sh "chmod" "644" passwords-path)
 
       (try
         (let [start-broker (docker-run! "run" "-d"
