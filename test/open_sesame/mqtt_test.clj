@@ -710,13 +710,27 @@
         (is (zero? (:exit create-backend)) (:err create-backend))
         (is (zero? (:exit create-device-a)) (:err create-device-a)))
 
+      ;; mosquitto_passwd runs as root inside the container (the image's default user
+      ;; when overriding the command) and creates a root-owned 0600 file.  The broker
+      ;; entrypoint drops privileges to the mosquitto user (UID 1883) via su-exec
+      ;; before starting mosquitto, so a root-owned 0600 file is unreadable.
+      ;; Widening to 0644 allows the unprivileged process to read the hashed credentials.
+      (sh/sh "chmod" "644" passwords-path)
+
       (try
         (let [start-broker (docker-run! "run" "-d"
                                         "--name" container-name
                                         "-p" (str port ":" port)
-                                        "-v" (str conf-path ":/mosquitto/config/mosquitto.conf:ro")
-                                        "-v" (str acl-path ":/mosquitto/config/mosquitto.acl:ro")
-                                        "-v" (str passwords-path ":/mosquitto/config/passwords:ro")
+                                        ;; Do NOT use :ro — the eclipse-mosquitto 2.x
+                                        ;; docker-entrypoint.sh runs
+                                        ;;   find /mosquitto … -exec chown mosquitto:mosquitto {} +
+                                        ;; to fix ownership before dropping privileges via su-exec.
+                                        ;; chown on a read-only bind-mount fails, which triggers
+                                        ;; set -e in the entrypoint and kills the container before
+                                        ;; mosquitto even starts.
+                                        "-v" (str conf-path ":/mosquitto/config/mosquitto.conf")
+                                        "-v" (str acl-path ":/mosquitto/config/mosquitto.acl")
+                                        "-v" (str passwords-path ":/mosquitto/config/passwords")
                                         "eclipse-mosquitto:2")]
           (is (zero? (:exit start-broker)) (:err start-broker)))
 
@@ -748,7 +762,9 @@
                              (if (< attempt max-retries)
                                false
                                (throw (Exception. (str "Broker failed to become ready after "
-                                                       max-retries " attempts: " (.getMessage ex)))))))]
+                                                       max-retries " attempts: " (.getMessage ex)
+                                                       "\nContainer logs:\n"
+                                                       (:out (docker-run! "logs" container-name))))))))]
               (when-not ready?
                 (Thread/sleep retry-delay)
                 (recur (inc attempt))))))
