@@ -730,8 +730,8 @@
                         (deliveryComplete [_ _])))
 
         ;; Give the container time to start listening before connect attempts.
-        (let [max-retries 10
-              retry-delay 200]
+        (let [max-retries 30
+              retry-delay 500]
           (loop [attempt 0]
             (let [ready? (try
                            (let [test-client (MqttClient. broker-uri (str "connectivity-test-" (random-uuid)) (MemoryPersistence.))]
