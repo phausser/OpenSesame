@@ -733,18 +733,20 @@
         (let [max-retries 10
               retry-delay 200]
           (loop [attempt 0]
-            (try
-              (let [test-client (MqttClient. broker-uri (str "connectivity-test-" (random-uuid)) (MemoryPersistence.))]
-                (.connect test-client (connect-options "backend" "backend-secret"))
-                (.disconnect test-client)
-                (.close test-client))
-              (catch Exception ex
-                (if (< attempt max-retries)
-                  (do
-                    (Thread/sleep retry-delay)
-                    (recur (inc attempt)))
-                  (throw (Exception. (str "Broker failed to become ready after " max-retries
-                                          " attempts: " (.getMessage ex)))))))))
+            (let [ready? (try
+                           (let [test-client (MqttClient. broker-uri (str "connectivity-test-" (random-uuid)) (MemoryPersistence.))]
+                             (.connect test-client (connect-options "backend" "backend-secret"))
+                             (.disconnect test-client)
+                             (.close test-client)
+                             true)
+                           (catch Exception ex
+                             (if (< attempt max-retries)
+                               false
+                               (throw (Exception. (str "Broker failed to become ready after "
+                                                       max-retries " attempts: " (.getMessage ex)))))))]
+              (when-not ready?
+                (Thread/sleep retry-delay)
+                (recur (inc attempt))))))
 
         (.connect subscriber (connect-options "backend" "backend-secret"))
         (.subscribe subscriber "devices/+/events/#" 1)
