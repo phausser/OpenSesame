@@ -730,12 +730,17 @@
                         (deliveryComplete [_ _])))
 
         ;; Give the container time to start listening before connect attempts.
-        (let [max-retries 30
-              retry-delay 500]
+        ;; Use a short per-attempt connection timeout so a "black-hole" port
+        ;; (Docker port-mapping set up but Mosquitto not yet bound) does not
+        ;; silently eat the full Paho 30-second default timeout per retry.
+        (let [max-retries 60
+              retry-delay 1000
+              readiness-opts (doto (connect-options "backend" "backend-secret")
+                               (.setConnectionTimeout 3))]
           (loop [attempt 0]
             (let [ready? (try
                            (let [test-client (MqttClient. broker-uri (str "connectivity-test-" (random-uuid)) (MemoryPersistence.))]
-                             (.connect test-client (connect-options "backend" "backend-secret"))
+                             (.connect test-client readiness-opts)
                              (.disconnect test-client)
                              (.close test-client)
                              true)
