@@ -4,42 +4,8 @@
             [open-sesame.core :as core]
             [open-sesame.db :as db]
             [open-sesame.mqtt :as mqtt]
-            [taoensso.timbre :as log])
-  (:import (io.moquette.broker Server)
-           (java.net ServerSocket)
-           (java.nio.charset StandardCharsets)
-           (java.util Properties)
-           (org.eclipse.paho.client.mqttv3 MqttClient MqttConnectOptions MqttMessage)
-           (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
-
-(defn- free-port []
-  (with-open [socket (ServerSocket. 0)]
-    (.getLocalPort socket)))
-
-(defn- start-broker! [port]
-  (let [props (doto (Properties.)
-                (.setProperty "host" "127.0.0.1")
-                (.setProperty "port" (str port))
-                (.setProperty "allow_anonymous" "true")
-                (.setProperty "persistence_enabled" "false"))
-        broker (Server.)]
-    (.startServer broker props)
-    broker))
-
-(defn- publish-json! [broker-uri topic client-id payload retained?]
-  (let [client (MqttClient. broker-uri client-id (MemoryPersistence.))
-        options (doto (MqttConnectOptions.)
-                  (.setCleanSession true))
-        message (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))]
-    (.setQos message 0)
-    (.setRetained message retained?)
-    (.connect client options)
-    (try
-      (.publish client topic message)
-      (finally
-        (when (.isConnected client)
-          (.disconnect client))
-        (.close client)))))
+            [open-sesame.test-mqtt :as test-mqtt]
+            [taoensso.timbre :as log]))
 
 (defn- wait-until [pred timeout-ms]
   (let [deadline (+ (System/currentTimeMillis) timeout-ms)]
@@ -52,16 +18,25 @@
             (recur))
           false)))))
 
+(defn- delete-recursively! [path]
+  (let [root (java.io.File. path)]
+    (when (.exists root)
+      (doseq [file (reverse (file-seq root))]
+        (.delete file)))))
+
 (deftest e2e-logs-mqtt-messages-from-10-devices
-  (let [broker-port (free-port)
-        http-port (free-port)
+  (let [broker-port (test-mqtt/free-port)
+        http-port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" broker-port)
+        datomic-storage-dir (str "target/e2e-datomic-" (random-uuid))
+        datomic-system (str "open-sesame-e2e-" (random-uuid))
+        datomic-db-name "open-sesame-e2e"
         topic-base "/devices"
         topic-filter "/devices/#"
         log-events (atom [])
         appender-id :e2e-capture
         original-config log/*config*
-        broker (start-broker! broker-port)]
+        broker (test-mqtt/start-broker! broker-port)]
     (log/merge-config!
      {:appenders
       {appender-id
@@ -78,6 +53,13 @@
                         "MQTT_TOPIC" topic-filter
                         "MQTT_QOS" "0"
                         "MQTT_IGNORE_RETAINED" "false"
+                        nil))
+                    db/getenv
+                    (fn [k]
+                      (case k
+                        "DATOMIC_STORAGE_DIR" datomic-storage-dir
+                        "DATOMIC_SYSTEM" datomic-system
+                        "DATOMIC_DB_NAME" datomic-db-name
                         nil))]
         (core/start! http-port)
         (let [before-count (count (db/list-mqtt-messages 500))]
@@ -85,7 +67,7 @@
             (let [device-id (str "device-" idx)
                   topic (str topic-base "/" device-id)
                   payload (str "{\"deviceId\":\"" device-id "\",\"temperature\":" (+ 20 idx) "}")]
-              (publish-json! broker-uri topic (str "publisher-" idx) payload false)))
+              (test-mqtt/publish-json! broker-uri topic (str "publisher-" idx) payload false)))
 
           (is (wait-until
                #(>= (count (filter (fn [entry]
@@ -125,6 +107,7 @@
       (finally
         (core/stop!)
         (.stopServer broker)
+        (delete-recursively! datomic-storage-dir)
         (alter-var-root #'log/*config* (constantly original-config))))))
 
 (deftest processing-ignores-retained-messages-when-enabled
@@ -143,7 +126,7 @@
     (is (= :ignored result) "Expected retained message to be ignored")
     (is (zero? @store-calls) "Expected ignored retained message to skip persistence")))
 
-(deftest e2e-nfc-allow-stores-audit-event
+(deftest process-message-nfc-allow-builds-audit-event
   (let [audit-stored (atom [])]
     (with-redefs [db/store-mqtt-message! (fn [_] true)
                   db/store-audit-event! (fn [ev]

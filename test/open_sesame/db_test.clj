@@ -2,8 +2,7 @@
   (:require [clojure.java.io :as io]
             [clojure.test :refer [deftest is use-fixtures]]
             [datomic.client.api :as d]
-            [open-sesame.db :as db]
-            [taoensso.timbre :as log])
+            [open-sesame.db :as db])
   (:import (java.util Date)))
 
 (use-fixtures :each
@@ -38,9 +37,10 @@
   (let [dir-name (str "target/test-datomic-dir-" (random-uuid))
         path (#'db/ensure-storage-dir! dir-name)]
     (is (.isAbsolute (io/file path)))
-    (is (.exists (io/file path)))))
+    (is (.exists (io/file path)))
+    (is (= path (#'db/ensure-storage-dir! dir-name)))))
 
-(deftest load-schema-covers-present-and-missing-resource
+(deftest load-schema-returns-schema-or-nil-when-resource-missing
   (is (vector? (#'db/load-schema)))
   (with-redefs [db/schema-resource "datomic/missing-schema.edn"]
     (is (nil? (#'db/load-schema)))))
@@ -96,7 +96,7 @@
   (db/stop!)
   (is (nil? @db/conn)))
 
-(deftest store-mqtt-message-covers-no-conn-success-and-failure
+(deftest store-mqtt-message-handles-no-conn-transact-payloads-and-failure
   (is (false? (db/store-mqtt-message! {:topic "/t"
                                        :qos 0
                                        :retained false
@@ -154,7 +154,7 @@
                                          :retained false
                                          :payload "{bad"})))))
 
-(deftest parse-json-safe-and-list-messages
+(deftest parse-json-safe-and-list-mqtt-messages-normalize-results
   (is (nil? (#'db/parse-json-safe nil)))
   (is (= {:a 1} (#'db/parse-json-safe "{\"a\":1}")))
   (is (= "{bad" (#'db/parse-json-safe "{bad")))
@@ -207,7 +207,7 @@
   (reset! db/conn nil)
   (is (= [] (db/list-mqtt-messages 10))))
 
-(deftest is-authorized-covers-hit-miss-invalid-input-no-conn-and-failure
+(deftest is-authorized-handles-no-conn-invalid-input-hit-miss-and-query-failure
   (is (false? (db/is-authorized? "door-1" "tag-1")))
 
   (reset! db/conn :conn)
@@ -250,7 +250,7 @@
                       (throw (ex-info "boom" {})))]
     (is (false? (db/is-authorized? "door-1" "tag-1")))))
 
-(deftest create-access-rule-covers-default-explicit-active-invalid-input-no-conn-and-failure
+(deftest create-access-rule-handles-no-conn-active-flags-invalid-input-and-failure
   (is (false? (db/create-access-rule! "door-1" "tag-1")))
 
   (reset! db/conn :conn)
@@ -292,10 +292,9 @@
 
   (with-redefs [d/transact (fn [& _]
                              (throw (ex-info "boom" {})))]
-    (binding [log/*config* (assoc log/*config* :min-level :fatal)]
-      (is (false? (db/create-access-rule! "door-1" "tag-1"))))))
+    (is (false? (db/create-access-rule! "door-1" "tag-1")))))
 
-(deftest store-audit-event-covers-no-conn-success-and-failure
+(deftest store-audit-event-handles-no-conn-transact-payloads-and-failure
   (is (false? (db/store-audit-event! {:device-id "door-1"
                                       :tag-id "tag-1"
                                       :event-timestamp "2026-04-19T12:00:00Z"
@@ -368,7 +367,7 @@
 
   (reset! db/conn nil))
 
-(deftest list-audit-events-covers-no-conn-sorting-and-limit
+(deftest list-audit-events-handles-no-conn-sorting-and-limit
   (is (= [] (db/list-audit-events 10)))
 
   (reset! db/conn :conn)

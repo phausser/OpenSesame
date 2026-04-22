@@ -1,4 +1,4 @@
-# Copilot Instructions
+# SPECS, Copilot Instructions
 
 ## Ziel
 Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und konsistent umzusetzen.
@@ -45,6 +45,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Keine grossen Refactorings ohne klaren Auftrag.
 - Konfiguration bevorzugt ueber Umgebungsvariablen statt Hardcoding.
 - Keine sensitiven Informationen in Code, Logs oder Dokumentation aufnehmen.
+- Testnamen verhaltensorientiert formulieren; keine Namen, die nur Coverage-Mechanik beschreiben (z.B. "covers all branches").
 
 ## API-Richtlinien
 - Neue Endpunkte in open-sesame.router registrieren und in open-sesame.handler implementieren.
@@ -71,6 +72,8 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - In Schritt 6 Broker-Sicherheitsbaseline beibehalten: TLS-Listener, allow_anonymous=false, Password-File und ACL aktiv.
 - ACLs fuer Devices strikt auf eigene Topic-Praefixe halten (events schreiben, commands lesen).
 - Backend-Rolle in ACLs nur fuer notwendige Topics freigeben (events lesen, commands schreiben).
+- Docker-/Broker-Integrationstests nicht mit festen Sleeps stabilisieren; echte Readiness pruefen, z.B. erfolgreichen MQTT-Connect mit passenden Credentials.
+- Bei Broker-Readiness-Timeouts Diagnosekontext mitgeben (letzter Connect-Fehler, Containerstatus, Broker-Logs), damit CI-Fehler nicht blind bleiben.
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -95,6 +98,9 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Fuer Schritt-4-Aenderungen Embedded-Broker-Integrationstest fuer NFC -> allow -> Command mitziehen.
 - Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
 - Fuer Schritt-6-Aenderungen mindestens Tests fuer sichere MQTT-Config und ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
+- Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI soll fehlendes Docker fuer relevante Integrationstests fehlschlagen.
+- Tests, die erwartete Warn-/Fehlerpfade pruefen (z.B. Datomic nicht initialisiert), im Namen klar als Fallback-/Fehlerpfad benennen und erwartbare Logs moeglichst stummschalten.
+- Tests nur als e2e benennen, wenn sie echte Integrationsgrenzen ohne zentrale Mocks ausueben; bei gemockter Persistenz oder Entscheidung passend als Unit-/Process-/Listener-Test benennen.
 
 ## Schrittgrenzen
 - Schritt 6 und Schritt 7 nicht vermischen: in Schritt 6 nur Broker-TLS/ACL/Credentials, keine HMAC-Signaturvalidierung vorziehen.
@@ -103,3 +109,4 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Dependencies nur in deps.edn aendern.
 - Versionen gezielt und minimal anpassen.
 - Nach Updates Lint- und Start-Workflow pruefen.
+- CI-Java ist auf Temurin 25 gepinnt; nicht auf latest oder dynamische Bereiche umstellen, wenn nicht ausdruecklich angefordert.

@@ -3,19 +3,19 @@
             [open-sesame.db :as db]
             [open-sesame.handler :as handler]))
 
-(deftest parse-positive-int-covers-all-branches
+(deftest parse-positive-int-returns-default-for-non-positive-invalid-or-missing-values
   (is (= 9 (#'handler/parse-positive-int "9" 50)))
   (is (= 50 (#'handler/parse-positive-int "0" 50)))
   (is (= 50 (#'handler/parse-positive-int "-1" 50)))
   (is (= 50 (#'handler/parse-positive-int "abc" 50)))
   (is (= 50 (#'handler/parse-positive-int nil 50))))
 
-(deftest query-param-works
+(deftest query-param-returns-requested-value-or-nil
   (is (= "10" (#'handler/query-param {:query-string "limit=10"} "limit")))
   (is (nil? (#'handler/query-param {:query-string "x=1"} "limit")))
   (is (nil? (#'handler/query-param {} "limit"))))
 
-(deftest health-and-echo
+(deftest health-and-echo-return-success-responses
   (is (= {:status 200 :body {:status "ok"}}
          (handler/health {})))
   (is (= {:status 200 :body {:a 1}}

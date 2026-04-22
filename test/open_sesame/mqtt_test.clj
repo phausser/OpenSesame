@@ -1,55 +1,38 @@
 (ns open-sesame.mqtt-test
   (:require [cheshire.core :as json]
             [clojure.java.shell :as sh]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is use-fixtures]]
             [open-sesame.db :as db]
             [open-sesame.decision :as decision]
-            [open-sesame.mqtt :as mqtt])
-  (:import (io.moquette.broker Server)
-           (java.net ServerSocket)
-           (java.nio.charset StandardCharsets)
-           (java.util Date Properties)
+            [open-sesame.mqtt :as mqtt]
+            [open-sesame.test-mqtt :as test-mqtt])
+  (:import (java.nio.charset StandardCharsets)
+           (java.util Date)
            (java.util.concurrent CountDownLatch TimeUnit)
-           (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient MqttConnectOptions MqttMessage)
+           (org.eclipse.paho.client.mqttv3 MqttCallback MqttClient MqttMessage)
            (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
 
-(defn- free-port []
-  (with-open [socket (ServerSocket. 0)]
-    (.getLocalPort socket)))
+(defn- docker-result-context [result]
+  {:exit (:exit result)
+   :out (:out result)
+   :err (:err result)})
 
-(defn- start-broker! [port]
-  (let [props (doto (Properties.)
-                (.setProperty "host" "127.0.0.1")
-                (.setProperty "port" (str port))
-                (.setProperty "allow_anonymous" "true")
-                (.setProperty "persistence_enabled" "false"))
-        broker (Server.)]
-    (.startServer broker props)
-    broker))
+(defn- require-docker-success! [description result]
+  (when-not (zero? (:exit result))
+    (throw (ex-info (str description " failed " (pr-str (docker-result-context result)))
+                    (docker-result-context result)))))
 
-(defn- publish-json! [broker-uri topic client-id payload qos retained?]
-  (let [client (MqttClient. broker-uri client-id (MemoryPersistence.))
-        options (doto (MqttConnectOptions.)
-                  (.setCleanSession true))
-        message (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))]
-    (.setQos message qos)
-    (.setRetained message retained?)
-    (.connect client options)
-    (try
-      (.publish client topic message)
-      (finally
-        (when (.isConnected client)
-          (.disconnect client))
-        (.close client)))))
+(defn- docker-run! [& args]
+  (apply sh/sh "docker" args))
 
-(defn- connect-options
-  ([]
-   (doto (MqttConnectOptions.)
-     (.setCleanSession true)))
-  ([username password]
-   (doto (connect-options)
-     (.setUserName username)
-     (.setPassword (.toCharArray password)))))
+(defn- docker-container-running? [container-name]
+  (= "true"
+     (str/trim (:out (docker-run! "inspect" "-f" "{{.State.Running}}" container-name)))))
+
+(defn- docker-logs [container-name]
+  (let [result (docker-run! "logs" container-name)]
+    (str (:out result) (:err result))))
 
 (defn- docker-available? []
   (zero? (:exit (sh/sh "docker" "info"))))
@@ -78,9 +61,6 @@
        "\n"
        "user backend\n"
        "topic read devices/+/events/#\n"))
-
-(defn- docker-run! [& args]
-  (apply sh/sh "docker" args))
 
 (def test-ca-cert
   (str "-----BEGIN CERTIFICATE-----\n"
@@ -115,7 +95,7 @@
 (deftest getenv-matches-system-getenv
   (is (= (System/getenv "PATH") (#'mqtt/getenv "PATH"))))
 
-(deftest helper-functions-covered
+(deftest helper-functions-parse-bound-and-validate-inputs
   (is (nil? (#'mqtt/env-blank->nil "   ")))
   (is (= "x" (#'mqtt/env-blank->nil "x")))
 
@@ -160,7 +140,7 @@
   (is (false? (#'mqtt/valid-epoch-millis? (inc (bigint Long/MAX_VALUE)))))
   (is (false? (#'mqtt/valid-epoch-millis? (dec (bigint Long/MIN_VALUE))))))
 
-(deftest mqtt-security-config-helpers
+(deftest mqtt-config-uses-security-env-and-defaults
   (with-redefs [mqtt/getenv (fn [k]
                               (case k
                                 "MQTT_TLS_ENABLED" "true"
@@ -239,9 +219,9 @@
       (is (nil? (.getSocketFactory options))))))
 
 (deftest start-and-stop-with-auth-and-tls-configured
-  (let [port (free-port)
+  (let [port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
-        broker (start-broker! port)
+        broker (test-mqtt/start-broker! port)
         ca-path (str "/tmp/open-sesame-ca-" (System/currentTimeMillis) ".crt")
         seen-ca-path (atom nil)]
     (spit ca-path test-ca-cert)
@@ -274,7 +254,7 @@
     (is (= "{\"a\":1}" (#'mqtt/message->string msg))))
   (is (.startsWith (#'mqtt/client-id) "open-sesame-")))
 
-(deftest process-message-handles-all-branches
+(deftest process-message-ignores-retained-and-stores-valid-or-invalid-json
   (let [stored (atom [])]
     (with-redefs [db/store-mqtt-message! (fn [m]
                                            (swap! stored conj m)
@@ -531,10 +511,10 @@
                                         :correlation-id "99999999-9999-9999-9999-999999999999"
                                         :decided-at "2026-04-19T12:00:00Z"})))))
 
-(deftest e2e-nfc-allow-publishes-door-command
-  (let [port (free-port)
+(deftest mqtt-listener-publishes-door-command-for-allowed-nfc-event
+  (let [port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
-        broker (start-broker! port)
+        broker (test-mqtt/start-broker! port)
         command-topic "devices/front-door/commands/door"
         latch (CountDownLatch. 1)
         received-topic (atom nil)
@@ -568,12 +548,12 @@
                                              :correlation-id "66666666-6666-6666-6666-666666666666"
                                              :decided-at "2026-04-19T12:00:00Z"})]
         (mqtt/start!)
-        (publish-json! broker-uri
-                       "devices/front-door/events/nfc"
-                       "open-sesame-test-publisher"
-                       "{\"tag_id\":\"tag-e2e\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
-                       0
-                       false)
+        (test-mqtt/publish-json! broker-uri
+                                  "devices/front-door/events/nfc"
+                                  "open-sesame-test-publisher"
+                                  "{\"tag_id\":\"tag-e2e\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                  0
+                                  false)
 
         (is (.await latch 5000 TimeUnit/MILLISECONDS)
             "Expected command message to be published for allow decision")
@@ -591,9 +571,9 @@
         (.stopServer broker)))))
 
 (deftest start-and-stop-with-auth-and-bounded-qos
-  (let [port (free-port)
+  (let [port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
-        broker (start-broker! port)]
+        broker (test-mqtt/start-broker! port)]
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -612,9 +592,9 @@
         (.stopServer broker)))))
 
 (deftest start-uses-default-topic-when-env-missing
-  (let [port (free-port)
+  (let [port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
-        broker (start-broker! port)]
+        broker (test-mqtt/start-broker! port)]
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -634,9 +614,9 @@
         (.stopServer broker)))))
 
 (deftest start-uses-default-broker-uri-when-env-missing
-  (let [port (free-port)
+  (let [port (test-mqtt/free-port)
         broker-uri (str "tcp://127.0.0.1:" port)
-        broker (start-broker! port)]
+        broker (test-mqtt/start-broker! port)]
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -682,7 +662,7 @@
 (deftest e2e-acl-blocks-foreign-device-topic
   (if-not (docker-available?)
     (is true "Skipping ACL integration test because Docker is not available")
-    (let [port (free-port)
+    (let [port (test-mqtt/free-port)
           broker-uri (str "tcp://127.0.0.1:" port)
           test-dir (create-acl-test-dir!)
           conf-path (str test-dir "/mosquitto.conf")
@@ -708,7 +688,9 @@
                                          "eclipse-mosquitto:2"
                                          "mosquitto_passwd" "-b" "/work/passwords" "device-a" "device-a-secret")]
         (is (zero? (:exit create-backend)) (:err create-backend))
-        (is (zero? (:exit create-device-a)) (:err create-device-a)))
+        (require-docker-success! "Creating backend password entry" create-backend)
+        (is (zero? (:exit create-device-a)) (:err create-device-a))
+        (require-docker-success! "Creating device-a password entry" create-device-a))
 
       (try
         (let [start-broker (docker-run! "run" "-d"
@@ -718,7 +700,8 @@
                                         "-v" (str acl-path ":/mosquitto/config/mosquitto.acl:ro")
                                         "-v" (str passwords-path ":/mosquitto/config/passwords:ro")
                                         "eclipse-mosquitto:2")]
-          (is (zero? (:exit start-broker)) (:err start-broker)))
+          (is (zero? (:exit start-broker)) (:err start-broker))
+          (require-docker-success! "Starting Mosquitto ACL broker" start-broker))
 
         (.setCallback subscriber
                       (reify MqttCallback
@@ -729,16 +712,18 @@
                             (= topic forbidden-topic) (.countDown forbidden-latch)))
                         (deliveryComplete [_ _])))
 
-        ;; Give the container a brief moment to start listening before connect attempts.
-        (Thread/sleep 800)
+        (test-mqtt/wait-for-mqtt-ready! broker-uri "backend" "backend-secret" 10000
+                                        (fn []
+                                          {:container-running (docker-container-running? container-name)
+                                           :container-logs (docker-logs container-name)}))
 
-        (.connect subscriber (connect-options "backend" "backend-secret"))
+        (.connect subscriber (test-mqtt/connect-options "backend" "backend-secret"))
         (.subscribe subscriber "devices/+/events/#" 1)
 
         (.setQos allowed-msg 1)
         (.setQos forbidden-msg 1)
 
-        (.connect publisher (connect-options "device-a" "device-a-secret"))
+        (.connect publisher (test-mqtt/connect-options "device-a" "device-a-secret"))
         (.publish publisher allowed-topic allowed-msg)
         (is (.await allowed-latch 5000 TimeUnit/MILLISECONDS)
             "Expected backend to receive allowed device-a event")

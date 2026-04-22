@@ -36,6 +36,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Konsistent mit vorhandenen Patterns arbeiten.
 - Keine unnoetigen Dateiverschiebungen oder grossflaechigen Umbenennungen.
 - Keine sensiblen Daten in Code, Logs oder Doku aufnehmen.
+- Testnamen muessen das gepruefte Verhalten beschreiben; keine Coverage- oder Mechanik-Namen wie "covers all branches" verwenden.
 
 ## Standardablauf fuer Aenderungen
 - Relevante Dateien kurz sichten und bestehende Patterns uebernehmen.
@@ -80,6 +81,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Keine API-Inkompatibilitaet ohne klare Anforderung.
 - Keine stillen Aenderungen an Default-Werten ohne Doku-Anpassung.
 - Keine weitreichenden Refactorings als Nebenprodukt eines kleinen Tasks.
+- Integrationstests nicht durch pauschale Sleeps stabilisieren; stattdessen echte Readiness pruefen (z.B. MQTT-Connect) und bei Timeout Diagnosekontext ausgeben.
+- Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI muss fehlendes Docker ein Fehler sein, wenn der Test fuer die CI-Abdeckung relevant ist.
 - Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
 - Keine Vermischung von Schritt 4 und Schritt 5: in Schritt 4 kein vollstaendiges Audit-/Command-Log-Schema vorziehen.
 - Keine Vermischung von Schritt 6 und Schritt 7: in Schritt 6 keine HMAC-Signaturvalidierung vorziehen.
@@ -97,6 +100,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer Schritt-4-Aenderungen einen Embedded-Broker-Test fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
 - Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
 - Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
+- Tests, die erwartete Warn-/Fehlerpfade ausloesen (z.B. Datomic nicht initialisiert), sollen dies im Testnamen klar machen und erwartbare Logs nach Moeglichkeit im Test stummschalten.
+- Tests nur als e2e benennen, wenn sie den echten End-to-End-Pfad mit realen Integrationsgrenzen ausueben; bei gemockten Abhaengigkeiten "process", "unit" oder "listener integration" verwenden.
 
 ## Nicht-Ziele
 - Kein Wechsel des Framework-Stacks.
@@ -105,6 +110,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 
 ## Betriebsnotizen
 - Standard-Port ist 3000, optional ueber PORT.
+- CI verwendet Java 25 via actions/setup-java; lokale neuere JDKs sind ok, CI bleibt aber auf 25 gepinnt.
 - MQTT-Default-Broker (ohne TLS): tcp://localhost:1883
 - MQTT-Secure-Listener (Schritt 6): ssl://localhost:8883
 - MQTT-Default-Topic: /devices/#
