@@ -1,14 +1,21 @@
 (ns open-sesame.test-mqtt
-  (:import (io.moquette.broker Server)
-           (java.net ServerSocket)
+  (:require [clojure.string :as str])
+  (:import (java.net ServerSocket)
            (java.nio.charset StandardCharsets)
-           (java.util Properties)
            (org.eclipse.paho.client.mqttv3 MqttClient MqttConnectOptions MqttMessage)
            (org.eclipse.paho.client.mqttv3.persist MemoryPersistence)))
+
+(def default-broker-uri "tcp://127.0.0.1:1883")
 
 (defn free-port []
   (with-open [socket (ServerSocket. 0)]
     (.getLocalPort socket)))
+
+(defn broker-uri []
+  (let [value (System/getenv "MQTT_BROKER_URI")]
+    (if (str/blank? value)
+      default-broker-uri
+      value)))
 
 (defn connect-options
   ([]
@@ -64,21 +71,8 @@
                                context
                                (or result last-error)))))))))))
 
-(defn start-broker! [port]
-  (let [props (doto (Properties.)
-                (.setProperty "host" "127.0.0.1")
-                (.setProperty "port" (str port))
-                (.setProperty "allow_anonymous" "true")
-                (.setProperty "persistence_enabled" "false"))
-        broker (Server.)
-        broker-uri (str "tcp://127.0.0.1:" port)]
-    (.startServer broker props)
-    (try
-      (wait-for-mqtt-ready! broker-uri nil nil 5000)
-      broker
-      (catch Exception e
-        (.stopServer broker)
-        (throw e)))))
+(defn require-test-broker! []
+  (wait-for-mqtt-ready! (broker-uri) nil nil 10000))
 
 (defn publish-json!
   ([broker-uri topic client-id payload retained?]

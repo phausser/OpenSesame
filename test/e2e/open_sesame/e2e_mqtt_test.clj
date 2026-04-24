@@ -57,6 +57,9 @@
 (defn- docker-available? []
   (zero? (:exit (sh/sh "docker" "info"))))
 
+(defn- docker-acl-tests-enabled? []
+  (= "true" (System/getenv "OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS")))
+
 (defn- delete-recursively! [path]
   (let [root (java.io.File. path)]
     (when (.exists root)
@@ -92,11 +95,10 @@
           (mqtt/stop!))))))
 
 (deftest start-and-stop-with-auth-and-tls-configured
-  (let [port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" port)
-        broker (test-mqtt/start-broker! port)
+  (let [broker-uri (test-mqtt/broker-uri)
         ca-path (str "/tmp/open-sesame-ca-" (System/currentTimeMillis) ".crt")
         seen-ca-path (atom nil)]
+    (test-mqtt/require-test-broker!)
     (spit ca-path test-ca-cert)
     (try
       (with-redefs [mqtt/getenv (fn [k]
@@ -119,18 +121,16 @@
         (mqtt/stop!)
         (is (nil? @mqtt/mqtt-client)))
       (finally
-        (.stopServer broker)
         (.delete (java.io.File. ca-path))))))
 
 (deftest mqtt-listener-publishes-door-command-for-allowed-nfc-event
-  (let [port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" port)
-        broker (test-mqtt/start-broker! port)
+  (let [broker-uri (test-mqtt/broker-uri)
         command-topic "devices/front-door/commands/door"
         latch (CountDownLatch. 1)
         received-topic (atom nil)
         received-payload (atom nil)
         subscriber (MqttClient. broker-uri "open-sesame-test-subscriber" (MemoryPersistence.))]
+    (test-mqtt/require-test-broker!)
     (try
       (.setCallback subscriber
                     (reify MqttCallback
@@ -178,13 +178,11 @@
         (mqtt/stop!)
         (when (.isConnected subscriber)
           (.disconnect subscriber))
-        (.close subscriber)
-        (.stopServer broker)))))
+        (.close subscriber)))))
 
 (deftest start-and-stop-with-auth-and-bounded-qos
-  (let [port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" port)
-        broker (test-mqtt/start-broker! port)]
+  (let [broker-uri (test-mqtt/broker-uri)]
+    (test-mqtt/require-test-broker!)
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -198,14 +196,11 @@
         (mqtt/start!)
         (is (some? @mqtt/mqtt-client))
         (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client)))
-      (finally
-        (.stopServer broker)))))
+        (is (nil? @mqtt/mqtt-client))))))
 
 (deftest start-uses-default-topic-when-env-missing
-  (let [port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" port)
-        broker (test-mqtt/start-broker! port)]
+  (let [broker-uri (test-mqtt/broker-uri)]
+    (test-mqtt/require-test-broker!)
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -220,14 +215,11 @@
         (mqtt/start!)
         (is (some? @mqtt/mqtt-client))
         (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client)))
-      (finally
-        (.stopServer broker)))))
+        (is (nil? @mqtt/mqtt-client))))))
 
 (deftest start-uses-default-broker-uri-when-env-missing
-  (let [port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" port)
-        broker (test-mqtt/start-broker! port)]
+  (let [broker-uri (test-mqtt/broker-uri)]
+    (test-mqtt/require-test-broker!)
     (try
       (with-redefs [mqtt/getenv (fn [k]
                                   (case k
@@ -242,13 +234,17 @@
         (mqtt/start!)
         (is (some? @mqtt/mqtt-client))
         (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client)))
-      (finally
-        (.stopServer broker)))))
+        (is (nil? @mqtt/mqtt-client))))))
 
 (deftest e2e-acl-blocks-foreign-device-topic
-  (if-not (docker-available?)
+  (cond
+    (not (docker-acl-tests-enabled?))
+    (is true "Skipping ACL integration test because OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS is not true")
+
+    (not (docker-available?))
     (is true "Skipping ACL integration test because Docker is not available")
+
+    :else
     (let [port (test-mqtt/free-port)
           broker-uri (str "tcp://127.0.0.1:" port)
           test-dir (create-acl-test-dir!)

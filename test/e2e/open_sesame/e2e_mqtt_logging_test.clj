@@ -25,9 +25,8 @@
         (.delete file)))))
 
 (deftest e2e-logs-mqtt-messages-from-10-devices
-  (let [broker-port (test-mqtt/free-port)
-        http-port (test-mqtt/free-port)
-        broker-uri (str "tcp://127.0.0.1:" broker-port)
+  (let [http-port (test-mqtt/free-port)
+        broker-uri (test-mqtt/broker-uri)
         datomic-storage-dir (str "target/e2e-datomic-" (random-uuid))
         datomic-system (str "open-sesame-e2e-" (random-uuid))
         datomic-db-name "open-sesame-e2e"
@@ -35,8 +34,8 @@
         topic-filter "/devices/#"
         log-events (atom [])
         appender-id :e2e-capture
-        original-config log/*config*
-        broker (test-mqtt/start-broker! broker-port)]
+        original-config log/*config*]
+    (test-mqtt/require-test-broker!)
     (log/merge-config!
      {:appenders
       {appender-id
@@ -106,7 +105,6 @@
 
       (finally
         (core/stop!)
-        (.stopServer broker)
         (delete-recursively! datomic-storage-dir)
         (alter-var-root #'log/*config* (constantly original-config))))))
 
