@@ -110,46 +110,6 @@
         (delete-recursively! datomic-storage-dir)
         (alter-var-root #'log/*config* (constantly original-config))))))
 
-(deftest processing-ignores-retained-messages-when-enabled
-  (let [store-calls (atom 0)
-        result (with-redefs [db/store-mqtt-message!
-                             (fn [_]
-                               (swap! store-calls inc)
-                               true)]
-                 (mqtt/process-message!
-                  {:msg-topic "/devices/retained-device"
-                   :qos 0
-                   :retained? true
-                   :payload "{\"deviceId\":\"retained-device\"}"
-                   :ignore-retained? true
-                   :received-at (java.util.Date.)}))]
-    (is (= :ignored result) "Expected retained message to be ignored")
-    (is (zero? @store-calls) "Expected ignored retained message to skip persistence")))
-
-(deftest process-message-nfc-allow-builds-audit-event
-  (let [audit-stored (atom [])]
-    (with-redefs [db/store-mqtt-message! (fn [_] true)
-                  db/store-audit-event! (fn [ev]
-                                          (swap! audit-stored conj ev)
-                                          true)
-                  db/is-authorized? (fn [_ _] true)]
-      (mqtt/process-message! {:msg-topic "devices/audit-door/events/nfc"
-                              :qos 1
-                              :retained? false
-                              :payload "{\"tag_id\":\"tag-e2e-audit\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
-                              :ignore-retained? false
-                              :received-at (java.util.Date.)})
-      (is (= 1 (count @audit-stored)) "Genau ein Audit-Event gespeichert")
-      (let [ev (first @audit-stored)]
-        (is (= "audit-door" (:device-id ev)))
-        (is (= "tag-e2e-audit" (:tag-id ev)))
-        (is (= :allow (:decision ev)))
-        (is (= :authorized (:reason ev)))
-        (is (= "devices/audit-door/events/nfc" (:source-topic ev)))
-        (is (string? (:correlation-id ev)))
-        (is (string? (:decided-at ev)))
-        (is (string? (:raw-payload ev)))))))
-
 (defn -main [& _args]
   (let [{:keys [fail error]} (run-tests 'open-sesame.e2e-mqtt-logging-test)]
     (when (pos? (+ fail error))

@@ -3,6 +3,7 @@
             [open-sesame.core-test]
             [open-sesame.db-test]
             [open-sesame.decision-test]
+            [open-sesame.e2e-mqtt-test]
             [open-sesame.e2e-mqtt-logging-test]
             [open-sesame.handler-test]
             [open-sesame.mqtt-test])
@@ -13,6 +14,7 @@
         (run-tests 'open-sesame.core-test
                    'open-sesame.db-test
                    'open-sesame.decision-test
+                   'open-sesame.e2e-mqtt-test
                    'open-sesame.e2e-mqtt-logging-test
                    'open-sesame.handler-test
                    'open-sesame.mqtt-test)]

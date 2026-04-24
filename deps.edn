@@ -20,16 +20,18 @@
   :nrepl {:main-opts ["-m" "nrepl.cmdline"
                       "--middleware" "[cider.nrepl/cider-middleware]"]}
 
-  :test {:extra-paths ["test"]
+  :test {:extra-paths ["test/unit" "test/e2e" "test/support"]
          :extra-deps  {io.moquette/moquette-broker {:mvn/version "0.17"}}
          :main-opts   ["-m" "open-sesame.test-runner"]}
 
-  :coverage {:extra-paths ["test"]
+  :coverage {:extra-paths ["test/unit" "test/e2e" "test/support"]
              :extra-deps  {io.moquette/moquette-broker {:mvn/version "0.17"}
                            cloverage/cloverage         {:mvn/version "1.2.4"}}
              :main-opts   ["-m" "cloverage.coverage"
                            "--src-ns-path" "src"
-                           "--test-ns-path" "test"
+                           "--test-ns-path" "test/unit"
+                           "--test-ns-path" "test/e2e"
+                           "--test-ns-path" "test/support"
                            "--ns-regex" "open-sesame\\..*"
                            "--ns-exclude-regex" "open-sesame\\..*-test"
                            "--fail-threshold" "100"]}
