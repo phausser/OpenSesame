@@ -93,13 +93,15 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Bei API-Aenderungen Endpunkte manuell testen
 - Bei Persistenz-Aenderungen Datomic-Start und Schema-Transact pruefen
 - Dokumentation bei Verhaltensaenderungen anpassen
-- Fuer clojure -M:coverage ein frisches DATOMIC_STORAGE_DIR verwenden, um Datomic-.lock-Konflikte zu vermeiden.
+- Lokale Testlaeufe mit MQTT-Integration ueber scripts/test-local.sh ausfuehren; das Skript startet einen temporaeren Mosquitto-Testbroker, setzt MQTT_BROKER_URI/MQTT_TLS_ENABLED und raeumt danach auf.
+- Fuer lokale Coverage scripts/test-local.sh clojure -M:coverage verwenden; das Skript versorgt auch Coverage mit dem benoetigten MQTT-Testbroker.
+- Fuer direkte clojure -M:coverage-Laeufe ohne Skript ein frisches DATOMIC_STORAGE_DIR und einen erreichbaren MQTT-Broker auf MQTT_BROKER_URI verwenden, um Datomic-.lock- und Broker-Readiness-Konflikte zu vermeiden.
 - Coverage-Ziel: 100% Forms und 100% Lines.
 - Fuer Schritt-2-Aenderungen Tests fuer Treffer/Nicht-Treffer/inaktive Regel sicherstellen.
 - Fuer Schritt-4-Aenderungen Tests fuer allow -> publish, deny -> kein publish und Retry/Fallback sicherstellen.
-- Fuer Schritt-4-Aenderungen einen Embedded-Broker-Test fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
+- Fuer Schritt-4-Aenderungen einen Listener-Integrationstest mit externem MQTT-Testbroker fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
 - Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
-- Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
+- Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen; der Docker-basierte ACL-Test ist lokal opt-in ueber OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true.
 - Tests, die erwartete Warn-/Fehlerpfade ausloesen (z.B. Datomic nicht initialisiert), sollen dies im Testnamen klar machen und erwartbare Logs nach Moeglichkeit im Test stummschalten.
 - Tests nur als e2e benennen, wenn sie den echten End-to-End-Pfad mit realen Integrationsgrenzen ausueben; bei gemockten Abhaengigkeiten "process", "unit" oder "listener integration" verwenden.
 

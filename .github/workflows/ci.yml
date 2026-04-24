@@ -102,6 +102,16 @@ jobs:
     coverage:
         name: Coverage (100%)
         runs-on: ubuntu-latest
+        services:
+            mosquitto:
+                image: eclipse-mosquitto:2.0
+                ports:
+                    - 1883:1883
+                options: >-
+                    --health-cmd "mosquitto_sub -h 127.0.0.1 -p 1883 -t '$SYS/broker/version' -C 1"
+                    --health-interval 2s
+                    --health-timeout 3s
+                    --health-retries 30
         steps:
             - uses: actions/checkout@v6
 
@@ -127,6 +137,28 @@ jobs:
                   restore-keys: |
                       ${{ runner.os }}-deps-
 
+            - name: Configure Mosquitto service
+              run: |
+                  cat > /tmp/open-sesame-mosquitto.conf <<'EOF'
+                  listener 1883 0.0.0.0
+                  allow_anonymous true
+                  persistence false
+                  log_dest stdout
+                  EOF
+                  docker cp /tmp/open-sesame-mosquitto.conf ${{ job.services.mosquitto.id }}:/mosquitto/config/mosquitto.conf
+                  docker restart ${{ job.services.mosquitto.id }}
+                  for i in {1..30}; do
+                      if docker exec ${{ job.services.mosquitto.id }} mosquitto_sub -h 127.0.0.1 -p 1883 -t '$SYS/broker/version' -C 1 >/dev/null 2>&1; then
+                          exit 0
+                      fi
+                      sleep 2
+                  done
+                  docker logs ${{ job.services.mosquitto.id }}
+                  exit 1
+
             - name: Run coverage threshold
+              env:
+                  MQTT_BROKER_URI: tcp://127.0.0.1:1883
+                  MQTT_TLS_ENABLED: "false"
               run: |
                   DATOMIC_STORAGE_DIR=$(mktemp -d /tmp/open-sesame-cov-XXXXXX) clojure -M:coverage

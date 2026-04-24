@@ -28,8 +28,10 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - App starten: clojure -M:run
 - App mit Port: PORT=8080 clojure -M:run
 - Lint: clojure -M:lint
-- E2E-Test: clojure -M:test
-- Coverage: DATOMIC_STORAGE_DIR=$(mktemp -d /tmp/open-sesame-cov-XXXXXX) clojure -M:coverage
+- Lokale Tests mit MQTT-Broker: scripts/test-local.sh
+- Lokale Coverage mit MQTT-Broker: scripts/test-local.sh clojure -M:coverage
+- Direkter Testlauf nur wenn ein Broker auf MQTT_BROKER_URI erreichbar ist: clojure -M:test
+- Docker-ACL-Test lokal explizit aktivieren: OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true scripts/test-local.sh
 
 ## Struktur und Verantwortlichkeiten
 - Routing nur in open-sesame.router pflegen.
@@ -74,6 +76,8 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Backend-Rolle in ACLs nur fuer notwendige Topics freigeben (events lesen, commands schreiben).
 - Docker-/Broker-Integrationstests nicht mit festen Sleeps stabilisieren; echte Readiness pruefen, z.B. erfolgreichen MQTT-Connect mit passenden Credentials.
 - Bei Broker-Readiness-Timeouts Diagnosekontext mitgeben (letzter Connect-Fehler, Containerstatus, Broker-Logs), damit CI-Fehler nicht blind bleiben.
+- Normale lokale MQTT-Integrationstests starten keinen Broker im Testprozess. Verwende scripts/test-local.sh; es startet einen temporaeren Mosquitto-Testbroker, setzt MQTT_BROKER_URI=tcp://127.0.0.1:1883 und MQTT_TLS_ENABLED=false und entfernt den Container nach dem Lauf.
+- Der ACL-Negativtest darf weiterhin einen separaten Docker-Mosquitto mit Password-File und ACLs starten, ist lokal aber opt-in ueber OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true.
 
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
@@ -91,11 +95,12 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Bei API-Aenderungen Endpunkte manuell testen.
 - Bei Persistenz-Aenderungen Datomic-Start plus Schema-Transact pruefen.
 - Dokumentation bei Verhaltensaenderungen aktualisieren.
-- Bei Coverage-Laeufen immer frisches DATOMIC_STORAGE_DIR verwenden, um lokale .lock-Konflikte zu vermeiden.
+- Bei lokalen Coverage-Laeufen scripts/test-local.sh clojure -M:coverage verwenden, damit der benoetigte MQTT-Testbroker bereitsteht.
+- Bei direkten Coverage-Laeufen ohne Skript immer frisches DATOMIC_STORAGE_DIR und erreichbaren MQTT_BROKER_URI verwenden, um lokale .lock- und Broker-Readiness-Konflikte zu vermeiden.
 - Zielwert fuer Coverage bleibt 100% (Forms und Lines).
 - Fuer Schritt-2-Aenderungen mindestens Tests fuer Treffer, Nicht-Treffer und inaktive Access-Regel abdecken.
 - Fuer Schritt-4-Aenderungen mindestens Tests fuer allow -> command publish, deny -> kein publish und Publish-Fehler/Retry sicherstellen.
-- Fuer Schritt-4-Aenderungen Embedded-Broker-Integrationstest fuer NFC -> allow -> Command mitziehen.
+- Fuer Schritt-4-Aenderungen Listener-Integrationstest mit externem MQTT-Testbroker fuer NFC -> allow -> Command mitziehen.
 - Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
 - Fuer Schritt-6-Aenderungen mindestens Tests fuer sichere MQTT-Config und ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
 - Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI soll fehlendes Docker fuer relevante Integrationstests fehlschlagen.

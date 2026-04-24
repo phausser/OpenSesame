@@ -118,7 +118,27 @@
                                 nil))]
     (is (= mqtt/default-broker-uri (#'mqtt/mqtt-broker-uri false)))
     (is (= mqtt/default-topic (#'mqtt/mqtt-topic-filter)))
-    (is (= mqtt/default-ca-cert-path (#'mqtt/mqtt-ca-cert-path)))))
+    (is (= mqtt/default-ca-cert-path (#'mqtt/mqtt-ca-cert-path))))
+
+  (with-redefs [mqtt/getenv (fn [k]
+                              (case k
+                                "MQTT_TLS_ENABLED" "false"
+                                "MQTT_BROKER_URI" "tcp://broker.example:1883"
+                                "MQTT_TOPIC" "   "
+                                "MQTT_USERNAME" "   "
+                                "MQTT_PASSWORD" "   "
+                                "MQTT_QOS" nil
+                                "MQTT_IGNORE_RETAINED" nil
+                                "MQTT_CA_CERT_PATH" nil
+                                nil))]
+    (let [config (#'mqtt/mqtt-config)]
+      (is (= "tcp://broker.example:1883" (:broker-uri config)))
+      (is (= mqtt/default-topic (:topic config)))
+      (is (nil? (:username config)))
+      (is (nil? (:password config)))
+      (is (= mqtt/default-qos (:qos config)))
+      (is (false? (:ignore-retained? config)))
+      (is (false? (:tls-enabled? config))))))
 
 (deftest load-certificates-and-build-connect-options
   (let [cert-file (doto (java.io.File/createTempFile "open-sesame-ca" ".crt")

@@ -183,58 +183,55 @@
 (deftest start-and-stop-with-auth-and-bounded-qos
   (let [broker-uri (test-mqtt/broker-uri)]
     (test-mqtt/require-test-broker!)
-    (try
-      (with-redefs [mqtt/getenv (fn [k]
-                                  (case k
-                                    "MQTT_BROKER_URI" broker-uri
-                                    "MQTT_TOPIC" "/devices/#"
-                                    "MQTT_USERNAME" "user"
-                                    "MQTT_PASSWORD" "secret"
-                                    "MQTT_QOS" "9"
-                                    "MQTT_IGNORE_RETAINED" "yes"
-                                    nil))]
-        (mqtt/start!)
-        (is (some? @mqtt/mqtt-client))
-        (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client))))))
+    (with-redefs [mqtt/getenv (fn [k]
+                                (case k
+                                  "MQTT_BROKER_URI" broker-uri
+                                  "MQTT_TOPIC" "/devices/#"
+                                  "MQTT_USERNAME" "user"
+                                  "MQTT_PASSWORD" "secret"
+                                  "MQTT_QOS" "9"
+                                  "MQTT_IGNORE_RETAINED" "yes"
+                                  nil))]
+      (mqtt/start!)
+      (is (some? @mqtt/mqtt-client))
+      (mqtt/stop!)
+      (is (nil? @mqtt/mqtt-client)))))
 
 (deftest start-uses-default-topic-when-env-missing
   (let [broker-uri (test-mqtt/broker-uri)]
     (test-mqtt/require-test-broker!)
-    (try
-      (with-redefs [mqtt/getenv (fn [k]
-                                  (case k
-                                    "MQTT_BROKER_URI" broker-uri
-                                    "MQTT_TOPIC" nil
-                                    "MQTT_USERNAME" nil
-                                    "MQTT_PASSWORD" nil
-                                    "MQTT_QOS" nil
-                                    "MQTT_IGNORE_RETAINED" nil
-                                    nil))
-                    mqtt/default-topic "/devices/#"]
-        (mqtt/start!)
-        (is (some? @mqtt/mqtt-client))
-        (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client))))))
+    (with-redefs [mqtt/getenv (fn [k]
+                                (case k
+                                  "MQTT_BROKER_URI" broker-uri
+                                  "MQTT_TOPIC" nil
+                                  "MQTT_USERNAME" nil
+                                  "MQTT_PASSWORD" nil
+                                  "MQTT_QOS" nil
+                                  "MQTT_IGNORE_RETAINED" nil
+                                  nil))
+                  mqtt/default-topic "/devices/#"]
+      (mqtt/start!)
+      (is (some? @mqtt/mqtt-client))
+      (mqtt/stop!)
+      (is (nil? @mqtt/mqtt-client)))))
 
 (deftest start-uses-default-broker-uri-when-env-missing
   (let [broker-uri (test-mqtt/broker-uri)]
     (test-mqtt/require-test-broker!)
-    (try
-      (with-redefs [mqtt/getenv (fn [k]
-                                  (case k
-                                    "MQTT_BROKER_URI" nil
-                                    "MQTT_TOPIC" "/devices/#"
-                                    "MQTT_USERNAME" nil
-                                    "MQTT_PASSWORD" nil
-                                    "MQTT_QOS" nil
-                                    "MQTT_IGNORE_RETAINED" nil
-                                    nil))
-                    mqtt/default-broker-uri broker-uri]
-        (mqtt/start!)
-        (is (some? @mqtt/mqtt-client))
-        (mqtt/stop!)
-        (is (nil? @mqtt/mqtt-client))))))
+    (with-redefs [mqtt/getenv (fn [k]
+                                (case k
+                                  "MQTT_BROKER_URI" nil
+                                  "MQTT_TOPIC" "/devices/#"
+                                  "MQTT_USERNAME" nil
+                                  "MQTT_PASSWORD" nil
+                                  "MQTT_QOS" nil
+                                  "MQTT_IGNORE_RETAINED" nil
+                                  nil))
+                  mqtt/default-broker-uri broker-uri]
+      (mqtt/start!)
+      (is (some? @mqtt/mqtt-client))
+      (mqtt/stop!)
+      (is (nil? @mqtt/mqtt-client)))))
 
 (deftest e2e-acl-blocks-foreign-device-topic
   (cond

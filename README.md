@@ -224,6 +224,44 @@ clojure -M:lint
 
 [clj-kondo](https://github.com/clj-kondo/clj-kondo) analysiert alle Quelldateien unter `src/`. Warnungen und Fehler werden direkt im Terminal ausgegeben.
 
+### Tests lokal ausfuehren
+
+Die normalen Tests erwarten einen MQTT-Broker auf `tcp://127.0.0.1:1883`.
+Lokal startet `scripts/test-local.sh` dafuer einen temporaeren Mosquitto-Testbroker, wartet auf Readiness, fuehrt die Tests aus und entfernt den Container anschliessend wieder.
+
+```bash
+scripts/test-local.sh
+```
+
+Das Skript setzt fuer den Testlauf:
+
+- `MQTT_BROKER_URI=tcp://127.0.0.1:1883`
+- `MQTT_TLS_ENABLED=false`
+
+Optional kann ein anderer Host-Port verwendet werden:
+
+```bash
+OPEN_SESAME_TEST_MQTT_PORT=1884 scripts/test-local.sh
+```
+
+Dann wird automatisch `MQTT_BROKER_URI=tcp://127.0.0.1:1884` fuer den Testprozess gesetzt.
+
+### Coverage lokal ausfuehren
+
+Coverage nutzt dieselben MQTT-Integrationstests. Starte sie deshalb ebenfalls ueber das lokale Testskript:
+
+```bash
+scripts/test-local.sh clojure -M:coverage
+```
+
+Das Coverage-Ziel ist 100% Forms und 100% Lines.
+
+Der ACL-Negativtest fuer brokerseitige Topic-Rechte startet einen separaten Docker-Mosquitto mit Password-File und ACLs. Er ist in normalen lokalen Testlaeufen deaktiviert und laeuft nur explizit mit:
+
+```bash
+OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true scripts/test-local.sh
+```
+
 ## API-Endpunkte
 
 | Methode | Pfad          | Beschreibung                     |
@@ -249,6 +287,8 @@ open-sesame/
 ├── deps.edn                  # Abhängigkeiten & Aliases
 ├── dev/
 │   └── user.clj              # REPL-Helpers
+├── scripts/
+│   └── test-local.sh         # Startet lokalen MQTT-Testbroker, fuehrt Tests aus, raeumt auf
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
 │   ├── db.clj                # Datomic-Lifecycle, MQTT-Persistenz & Access-Regeln
@@ -267,6 +307,7 @@ open-sesame/
 
 ## CI / Abhängigkeiten
 
-Bei jedem Push und Pull-Request auf `main` führt GitHub Actions automatisch den Linter aus.
+Bei jedem Push und Pull-Request auf `main` fuehrt GitHub Actions Lint, Tests und Coverage aus.
+Die Test- und Coverage-Jobs stellen Mosquitto als GitHub-Actions-Service auf `127.0.0.1:1883` bereit und setzen `MQTT_BROKER_URI` fuer die Clojure-Testprozesse.
 
 Dependabot öffnet wöchentlich Pull-Requests für veraltete Maven- und GitHub-Actions-Abhängigkeiten.
