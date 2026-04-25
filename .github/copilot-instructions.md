@@ -11,6 +11,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Door-Command-Publish in MQTT (Schritt 4) fuer allow-Entscheidungen
 - Persistentes Audit-Log in Datomic (Schritt 5) fuer allow/deny-Nachvollziehbarkeit
 - MQTT Security Baseline in Schritt 6 abgeschlossen (TLS, allow_anonymous=false, ACL/Credentials)
+- Message-Authentizitaet in Schritt 7 abgeschlossen (HMAC-SHA256 pro Device)
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -38,6 +39,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - HTTP-Handler nur in open-sesame.handler erweitern.
 - Server-Lifecycle in open-sesame.core belassen.
 - MQTT-Logik in open-sesame.mqtt kapseln.
+- HMAC-Signaturbildung und -Validierung in open-sesame.auth kapseln.
 - Datomic-Logik in open-sesame.db kapseln.
 - Bestehende Namespace-Struktur (open-sesame.*) beibehalten.
 
@@ -57,7 +59,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Bei API-Aenderungen README-Endpunkte aktualisieren.
 
 ## MQTT-Richtlinien
-- Unterstuetzte Variablen: MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED, MQTT_TLS_ENABLED, MQTT_CA_CERT_PATH.
+- Unterstuetzte Variablen: MQTT_BROKER_URI, MQTT_TOPIC, MQTT_USERNAME, MQTT_PASSWORD, MQTT_QOS, MQTT_IGNORE_RETAINED, MQTT_TLS_ENABLED, MQTT_CA_CERT_PATH, MQTT_HMAC_ENABLED, MQTT_HMAC_SECRETS.
 - QoS strikt auf 0..2 begrenzen.
 - Ungueltige Payloads robust behandeln und als Warnung loggen.
 - Broker-Unterbrechungen als erwartbaren Fehlerfall behandeln.
@@ -74,6 +76,11 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Ab Schritt 6 Broker-Sicherheitsbaseline beibehalten: TLS-Listener, allow_anonymous=false, Password-File und ACL aktiv.
 - ACLs fuer Devices strikt auf eigene Topic-Praefixe halten (events schreiben, commands lesen).
 - Backend-Rolle in ACLs nur fuer notwendige Topics freigeben (events lesen, commands schreiben).
+- Ab Schritt 7 bei aktiviertem MQTT_HMAC_ENABLED jedes valide NFC-Event vor der Access-Entscheidung pruefen.
+- HMAC-Signaturbasis stabil halten: device-id, tag_id und timestamp, getrennt durch Newlines.
+- HMAC-Signatur im Payload-Feld signature erwarten; Algorithmus HMAC-SHA256, Hex-Encoding.
+- Device-Secrets aus MQTT_HMAC_SECRETS lesen (Format: device-id:secret,device-id:secret); Secrets nicht loggen und nicht einchecken.
+- Bei missing-signature, invalid-signature oder missing-device-secret deny mit Audit-Event schreiben und keinen Door-Command publishen.
 - Docker-/Broker-Integrationstests nicht mit festen Sleeps stabilisieren; echte Readiness pruefen, z.B. erfolgreichen MQTT-Connect mit passenden Credentials.
 - Bei Broker-Readiness-Timeouts Diagnosekontext mitgeben (letzter Connect-Fehler, Containerstatus, Broker-Logs), damit CI-Fehler nicht blind bleiben.
 - Normale lokale MQTT-Integrationstests starten keinen Broker im Testprozess. Verwende scripts/test-local.sh; es startet einen temporaeren Mosquitto-Testbroker, setzt MQTT_BROKER_URI=tcp://127.0.0.1:1883 und MQTT_TLS_ENABLED=false und entfernt den Container nach dem Lauf.
@@ -103,12 +110,13 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Fuer Schritt-4-Aenderungen Listener-Integrationstest mit externem MQTT-Testbroker fuer NFC -> allow -> Command mitziehen.
 - Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
 - Fuer Schritt-6-Aenderungen mindestens Tests fuer sichere MQTT-Config und ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
+- Fuer Schritt-7-Aenderungen mindestens Tests fuer HMAC disabled, valid, missing, invalid und missing-device-secret sicherstellen.
 - Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI soll fehlendes Docker fuer relevante Integrationstests fehlschlagen.
 - Tests, die erwartete Warn-/Fehlerpfade pruefen (z.B. Datomic nicht initialisiert), im Namen klar als Fallback-/Fehlerpfad benennen und erwartbare Logs moeglichst stummschalten.
 - Tests nur als e2e benennen, wenn sie echte Integrationsgrenzen ohne zentrale Mocks ausueben; bei gemockter Persistenz oder Entscheidung passend als Unit-/Process-/Listener-Test benennen.
 
 ## Schrittgrenzen
-- Schritt 6 und Schritt 7 nicht vermischen: Schritt 6 ist abgeschlossen; HMAC-Signaturvalidierung gehoert erst zu Schritt 7.
+- Schritt 7 und Schritt 8 nicht vermischen: Schritt 7 ist abgeschlossen; Device-Simulatoren gehoeren erst zu Schritt 8.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.

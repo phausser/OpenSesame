@@ -11,8 +11,8 @@ Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand a
 
 ## Status-Startpunkt (Kurz)
 - Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
-- Erreicht: Decision Engine (allow|deny) inklusive reason im NFC-Flow.
-- Fehlend fuer MVP: Message-Authentizitaet, Device-Simulator als separater Baustein, Compose-Stack ohne Handarbeit.
+- Erreicht: Decision Engine (allow|deny), Audit-Log, MQTT Security Baseline und Message-Authentizitaet im NFC-Flow.
+- Fehlend fuer MVP: Device-Simulator als separater Baustein, Compose-Stack ohne Handarbeit.
 
 ## Schritt 1: Topic-Vertrag und Event-Normalisierung
 Status:
@@ -191,13 +191,30 @@ DoD:
 - Negativtest: fremdes Topic wird geblockt.
 
 ## Schritt 7: Message-Authentizitaet (leichtgewichtig)
+Status:
+- Erledigt.
+
+Nachweis:
+- Neuer Namespace `open-sesame.auth` fuer HMAC-SHA256, kanonische NFC-Signaturbasis und konstante Signaturpruefung.
+- `MQTT_HMAC_ENABLED` und `MQTT_HMAC_SECRETS` in die MQTT-Konfiguration aufgenommen.
+- Signaturbasis stabil definiert: `device-id + "\n" + tag_id + "\n" + timestamp`.
+- NFC-Payload-Feld `signature` eingefuehrt; Signatur wird als HMAC-SHA256 Hex erwartet.
+- `open-sesame.mqtt/process-message!` prueft HMAC bei validen NFC-Events vor der Access-Entscheidung.
+- Bei `missing-signature`, `invalid-signature` oder `missing-device-secret`: `deny`, Audit-Event, kein Door-Command.
+- HMAC disabled bleibt rueckwaertskompatibel zum bisherigen Flow.
+- Tests: Auth-Testvektor, HMAC disabled, valid, missing, invalid, missing-device-secret und Audit-/Publish-Verhalten.
+- Lokal verifiziert am 2026-04-25:
+  - `clojure -M:lint`: 0 Fehler, 0 Warnungen.
+  - `scripts/test-local.sh`: 60 Tests, 325 Assertions, 0 Fehler.
+  - `scripts/test-local.sh clojure -M:coverage`: 100% Forms und 100% Lines fuer alle Namespaces.
+
 Ziel:
 - Eingehende Nachrichten serverseitig validieren.
 
 Umfang:
-- Optionales HMAC-Feld im Payload/Header.
+- Optionales HMAC-Feld im Payload.
 - Server prueft HMAC vor Entscheidung.
-- Bei Fehlschlag: deny + audit reason invalid_signature.
+- Bei Fehlschlag: deny + Audit-Reason `missing-signature`, `invalid-signature` oder `missing-device-secret`.
 
 DoD:
 - Tests fuer valid/invalid/missing HMAC.
@@ -254,8 +271,8 @@ DoD:
 4. Schritt 4
 5. Schritt 5
 6. Schritt 6
-7. Schritt 7 (naechster offener Fokus)
-8. Schritt 8
+7. Schritt 7
+8. Schritt 8 (naechster offener Fokus)
 9. Schritt 9
 10. Schritt 10
 

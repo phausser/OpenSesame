@@ -20,12 +20,14 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MVP Schritt 4 aktiv: Door-Command-Publish bei allow-Entscheidungen
 - MVP Schritt 5 aktiv: Persistentes Audit-Log fuer NFC-Entscheidungen (allow/deny)
 - MVP Schritt 6 abgeschlossen: MQTT Security Baseline (TLS, allow_anonymous=false, per-device ACL/Credentials)
+- MVP Schritt 7 abgeschlossen: HMAC-Signaturvalidierung fuer valide NFC-Events
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
 - src/open_sesame/router.clj: API-Routen und Middleware
 - src/open_sesame/handler.clj: Request-Handler
 - src/open_sesame/mqtt.clj: MQTT-Verbindung, Subscription, Payload-Verarbeitung
+- src/open_sesame/auth.clj: HMAC-Signaturbildung und -Validierung fuer NFC-Events
 - src/open_sesame/db.clj: Datomic-Initialisierung, Schema-Transact, Persistenz
 - dev/user.clj: REPL-Helfer
 - resources/datomic/schema.edn: Datomic-Schema
@@ -66,6 +68,12 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Device-Rolle nur auf eigene Topics begrenzen (events write, commands read).
   Backend-Rolle nur auf benoetigte Topics begrenzen (events read, commands write).
   Security-Artefakte lokal erzeugen; keine privaten Schluessel oder echten Secrets einchecken.
+- Message-Authentizitaet (Schritt 7, abgeschlossen):
+  HMAC-SHA256 im Namespace open-sesame.auth kapseln.
+  Signaturbasis fuer NFC-Events stabil halten: device-id, tag_id und timestamp mit Newline-Trennung.
+  Device-Secrets ueber MQTT_HMAC_SECRETS konfigurieren; keine Secrets einchecken oder loggen.
+  HMAC-Pruefung nur bei validen NFC-Events und vor der Access-Entscheidung ausfuehren.
+  Bei missing-signature, invalid-signature oder missing-device-secret deny mit Audit-Event schreiben und keinen Door-Command publishen.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
   Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
@@ -85,7 +93,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI muss fehlendes Docker ein Fehler sein, wenn der Test fuer die CI-Abdeckung relevant ist.
 - Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
 - Keine Vermischung von Schritt 4 und Schritt 5: in Schritt 4 kein vollstaendiges Audit-/Command-Log-Schema vorziehen.
-- Keine Vermischung von abgeschlossenem Schritt 6 und Schritt 7: HMAC-Signaturvalidierung gehoert erst zu Schritt 7.
+- Keine Vermischung von abgeschlossenem Schritt 7 und Schritt 8: keinen Device-Simulator als Nebenprodukt von HMAC-Aenderungen einführen.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren
@@ -102,6 +110,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer Schritt-4-Aenderungen einen Listener-Integrationstest mit externem MQTT-Testbroker fuer NFC -> allow -> devices/{device-id}/commands/door sicherstellen.
 - Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
 - Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen; der Docker-basierte ACL-Test ist lokal opt-in ueber OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true.
+- Fuer Schritt-7-Aenderungen Tests fuer HMAC disabled, valid, missing, invalid und missing-device-secret sicherstellen.
 - Tests, die erwartete Warn-/Fehlerpfade ausloesen (z.B. Datomic nicht initialisiert), sollen dies im Testnamen klar machen und erwartbare Logs nach Moeglichkeit im Test stummschalten.
 - Tests nur als e2e benennen, wenn sie den echten End-to-End-Pfad mit realen Integrationsgrenzen ausueben; bei gemockten Abhaengigkeiten "process", "unit" oder "listener integration" verwenden.
 

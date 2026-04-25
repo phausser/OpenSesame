@@ -59,6 +59,8 @@ Optional konfigurierbar per Umgebungsvariablen:
 - `MQTT_PASSWORD` (optional)
 - `MQTT_TLS_ENABLED` (Standard: `false`; bei `true` wird standardmaessig `ssl://localhost:8883` verwendet)
 - `MQTT_CA_CERT_PATH` (Standard: `docker/mosquitto/certs/ca.crt`; nur relevant bei TLS)
+- `MQTT_HMAC_ENABLED` (Standard: `false`; bei `true` muessen valide NFC-Events signiert sein)
+- `MQTT_HMAC_SECRETS` (Format: `device-id:secret,device-id:secret`; nur relevant bei HMAC)
 - `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
 - `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
 - `DATOMIC_STORAGE_DIR` (Standard: `.datomic/local`)
@@ -216,6 +218,52 @@ Hinweise:
 - Die ACL-Vorlage liegt in `docker/mosquitto/config/mosquitto.acl.template`.
 - Die Compose-Konfiguration erwartet, dass das Bootstrap-Skript vor dem ersten sicheren Broker-Start ausgefuehrt wurde.
 
+### Message-Authentizitaet (MVP Schritt 7)
+
+Optional kann das Backend valide NFC-Events per HMAC-SHA256 pruefen, bevor die Access-Entscheidung ausgefuehrt wird.
+Der HMAC-Schluessel liegt pro Tuerdevice auf dem Device und im Backend-Secret-Setup; er wird nicht per MQTT gesendet und nicht eingecheckt.
+
+Aktivierung:
+
+```bash
+MQTT_HMAC_ENABLED=true \
+MQTT_HMAC_SECRETS='front-door:front-door-hmac-secret,side-door:side-door-hmac-secret' \
+clojure -M:run
+```
+
+Das Device signiert die kanonische NFC-Nachricht:
+
+```text
+device-id + "\n" + tag_id + "\n" + timestamp
+```
+
+Beispiel fuer `front-door`:
+
+```text
+front-door
+tag-123
+2026-04-25T15:30:00Z
+```
+
+Die Payload enthaelt die Signatur als Hex-String im Feld `signature`:
+
+```json
+{
+  "tag_id": "tag-123",
+  "timestamp": "2026-04-25T15:30:00Z",
+  "signature": "hex-encoded-hmac-sha256"
+}
+```
+
+Bei aktiviertem HMAC gilt:
+
+- Korrekte Signatur -> normale Access-Entscheidung.
+- Fehlende Signatur -> `deny`, Audit-Reason `missing-signature`, kein Door-Command.
+- Falsche Signatur -> `deny`, Audit-Reason `invalid-signature`, kein Door-Command.
+- Kein Secret fuer das Device -> `deny`, Audit-Reason `missing-device-secret`, kein Door-Command.
+
+Bei `MQTT_HMAC_ENABLED=false` bleibt der bisherige NFC-Flow unveraendert.
+
 ### Linter ausführen
 
 ```bash
@@ -291,6 +339,7 @@ open-sesame/
 │   └── test-local.sh         # Startet lokalen MQTT-Testbroker, fuehrt Tests aus, raeumt auf
 ├── src/open_sesame/
 │   ├── core.clj              # Einstiegspunkt & Server-Lifecycle
+│   ├── auth.clj              # HMAC-Signaturbildung und -Validierung fuer NFC-Events
 │   ├── db.clj                # Datomic-Lifecycle, MQTT-Persistenz & Access-Regeln
 │   ├── decision.clj          # Decision Engine (allow|deny)
 │   ├── mqtt.clj              # MQTT-Listener & Logging

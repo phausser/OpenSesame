@@ -1,5 +1,7 @@
 (ns open-sesame.mqtt-test
   (:require [clojure.test :refer [deftest is use-fixtures]]
+            [cheshire.core :as json]
+            [open-sesame.auth :as auth]
             [open-sesame.db :as db]
             [open-sesame.decision :as decision]
             [open-sesame.mqtt :as mqtt])
@@ -97,6 +99,8 @@
                                 "MQTT_QOS" "2"
                                 "MQTT_IGNORE_RETAINED" "yes"
                                 "MQTT_CA_CERT_PATH" "/tmp/ca.crt"
+                                "MQTT_HMAC_ENABLED" "true"
+                                "MQTT_HMAC_SECRETS" "front-door:front-secret,side-door:side-secret"
                                 nil))]
     (let [config (#'mqtt/mqtt-config)]
       (is (true? (#'mqtt/mqtt-tls-enabled?)))
@@ -107,7 +111,11 @@
       (is (= 2 (:qos config)))
       (is (true? (:ignore-retained? config)))
       (is (true? (:tls-enabled? config)))
-      (is (= "/tmp/ca.crt" (:ca-cert-path config)))))
+      (is (= "/tmp/ca.crt" (:ca-cert-path config)))
+      (is (= {:enabled? true
+              :secrets {"front-door" "front-secret"
+                        "side-door" "side-secret"}}
+             (:hmac config)))))
 
   (with-redefs [mqtt/getenv (fn [k]
                               (case k
@@ -115,6 +123,7 @@
                                 "MQTT_BROKER_URI" nil
                                 "MQTT_TOPIC" nil
                                 "MQTT_CA_CERT_PATH" nil
+                                "MQTT_HMAC_ENABLED" nil
                                 nil))]
     (is (= mqtt/default-broker-uri (#'mqtt/mqtt-broker-uri false)))
     (is (= mqtt/default-topic (#'mqtt/mqtt-topic-filter)))
@@ -130,6 +139,8 @@
                                 "MQTT_QOS" nil
                                 "MQTT_IGNORE_RETAINED" nil
                                 "MQTT_CA_CERT_PATH" nil
+                                "MQTT_HMAC_ENABLED" "false"
+                                "MQTT_HMAC_SECRETS" "ignored-door:ignored-secret"
                                 nil))]
     (let [config (#'mqtt/mqtt-config)]
       (is (= "tcp://broker.example:1883" (:broker-uri config)))
@@ -138,7 +149,19 @@
       (is (nil? (:password config)))
       (is (= mqtt/default-qos (:qos config)))
       (is (false? (:ignore-retained? config)))
-      (is (false? (:tls-enabled? config))))))
+      (is (false? (:tls-enabled? config)))
+      (is (= {:enabled? false :secrets {}} (:hmac config))))))
+
+(deftest hmac-config-parses-device-secrets-and-rejects-empty-enabled-config
+  (is (= {"front-door" "front-secret"
+          "side-door" "side:secret"}
+         (#'mqtt/parse-hmac-secrets " front-door : front-secret , bad-entry ,side-door:side:secret,:missing-device,missing-secret: ")))
+  (is (= {} (#'mqtt/parse-hmac-secrets nil)))
+  (is (nil? (#'mqtt/validate-hmac-config! {:enabled? false :secrets {}})))
+  (is (nil? (#'mqtt/validate-hmac-config! {:enabled? true :secrets {"front-door" "secret"}})))
+  (is (thrown-with-msg? clojure.lang.ExceptionInfo
+                        #"MQTT HMAC is enabled"
+                        (#'mqtt/validate-hmac-config! {:enabled? true :secrets {}}))))
 
 (deftest load-certificates-and-build-connect-options
   (let [cert-file (doto (java.io.File/createTempFile "open-sesame-ca" ".crt")
@@ -327,6 +350,102 @@
         (is (= "front-door" (:device-id result)))
         (is (= "tag-deny" (:tag-id result)))))))
 
+(defn- signed-nfc-payload [device-id tag-id timestamp secret]
+  (let [signature (auth/hmac-sha256-hex secret
+                                        (auth/canonical-nfc-message
+                                         {:device-id device-id
+                                          :tag-id tag-id
+                                          :timestamp timestamp}))]
+    (json/generate-string {:tag_id tag-id
+                           :timestamp timestamp
+                           :signature signature})))
+
+(deftest process-message-nfc-validates-hmac-when-enabled
+  (let [published (atom 0)
+        audit-stored (atom [])
+        payload (signed-nfc-payload "front-door"
+                                    "tag-allow"
+                                    "2026-04-19T12:00:00Z"
+                                    "front-secret")]
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  db/store-audit-event! (fn [ev]
+                                          (swap! audit-stored conj ev)
+                                          true)
+                  decision/decide (fn [_] {:decision :allow
+                                           :reason :authorized
+                                           :device-id "front-door"
+                                           :tag-id "tag-allow"
+                                           :timestamp "2026-04-19T12:00:00Z"
+                                           :correlation-id "cccc0001-0000-0000-0000-000000000000"
+                                           :decided-at "2026-04-19T12:00:00Z"})
+                  mqtt/publish-door-command! (fn [_]
+                                               (swap! published inc)
+                                               :published)]
+      (let [result (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                           :qos 1
+                                           :retained? false
+                                           :payload payload
+                                           :ignore-retained? false
+                                           :hmac {:enabled? true
+                                                  :secrets {"front-door" "front-secret"}}
+                                           :received-at (Date.)})]
+        (is (= :allow (:decision result)))
+        (is (= :authorized (:reason result)))
+        (is (= 1 @published))
+        (is (= :authorized (:reason (first @audit-stored))))))))
+
+(deftest process-message-nfc-denies-missing-invalid-or-unconfigured-hmac
+  (let [published (atom 0)
+        audit-stored (atom [])]
+    (with-redefs [db/store-mqtt-message! (fn [_] true)
+                  db/store-audit-event! (fn [ev]
+                                          (swap! audit-stored conj ev)
+                                          true)
+                  decision/decide (fn [_]
+                                    (throw (ex-info "Decision should not run when HMAC fails" {})))
+                  mqtt/publish-door-command! (fn [_]
+                                               (swap! published inc)
+                                               :published)]
+      (let [missing-result
+            (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                    :qos 1
+                                    :retained? false
+                                    :payload "{\"tag_id\":\"tag-1\",\"timestamp\":\"2026-04-19T12:00:00Z\"}"
+                                    :ignore-retained? false
+                                    :hmac {:enabled? true
+                                           :secrets {"front-door" "front-secret"}}
+                                    :received-at (Date.)})
+            invalid-result
+            (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                    :qos 1
+                                    :retained? false
+                                    :payload "{\"tag_id\":\"tag-1\",\"timestamp\":\"2026-04-19T12:00:00Z\",\"signature\":\"bad\"}"
+                                    :ignore-retained? false
+                                    :hmac {:enabled? true
+                                           :secrets {"front-door" "front-secret"}}
+                                    :received-at (Date.)})
+            missing-secret-result
+            (mqtt/process-message! {:msg-topic "devices/front-door/events/nfc"
+                                    :qos 1
+                                    :retained? false
+                                    :payload (signed-nfc-payload "front-door"
+                                                                 "tag-1"
+                                                                 "2026-04-19T12:00:00Z"
+                                                                 "front-secret")
+                                    :ignore-retained? false
+                                    :hmac {:enabled? true
+                                           :secrets {"side-door" "side-secret"}}
+                                    :received-at (Date.)})]
+        (is (= :deny (:decision missing-result)))
+        (is (= :missing-signature (:reason missing-result)))
+        (is (= :deny (:decision invalid-result)))
+        (is (= :invalid-signature (:reason invalid-result)))
+        (is (= :deny (:decision missing-secret-result)))
+        (is (= :missing-device-secret (:reason missing-secret-result)))
+        (is (zero? @published))
+        (is (= [:missing-signature :invalid-signature :missing-device-secret]
+               (mapv :reason @audit-stored)))))))
+
 (deftest process-message-allow-publishes-door-command
   (let [published (atom nil)]
     (with-redefs [db/store-mqtt-message! (fn [_] true)
@@ -488,7 +607,7 @@
 
 (deftest callback-connection-lost-logs-error
   (let [cause (ex-info "lost" {})
-        cb (#'mqtt/mqtt-callback false)]
+        cb (#'mqtt/mqtt-callback false {:enabled? false :secrets {}})]
     (is (nil? (.connectionLost cb cause)))))
 
 (deftest start-when-already-running
