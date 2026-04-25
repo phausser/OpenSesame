@@ -21,6 +21,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MVP Schritt 5 aktiv: Persistentes Audit-Log fuer NFC-Entscheidungen (allow/deny)
 - MVP Schritt 6 abgeschlossen: MQTT Security Baseline (TLS, allow_anonymous=false, per-device ACL/Credentials)
 - MVP Schritt 7 abgeschlossen: HMAC-Signaturvalidierung fuer valide NFC-Events
+- MVP Schritt 8 abgeschlossen: Device-Simulator fuer NFC-Events und kontrollierte Lasttests
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -28,6 +29,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - src/open_sesame/handler.clj: Request-Handler
 - src/open_sesame/mqtt.clj: MQTT-Verbindung, Subscription, Payload-Verarbeitung
 - src/open_sesame/auth.clj: HMAC-Signaturbildung und -Validierung fuer NFC-Events
+- src/open_sesame/simulator.clj: CLI-Simulator fuer NFC-Events und Lasttests
 - src/open_sesame/db.clj: Datomic-Initialisierung, Schema-Transact, Persistenz
 - dev/user.clj: REPL-Helfer
 - resources/datomic/schema.edn: Datomic-Schema
@@ -74,6 +76,13 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Device-Secrets ueber MQTT_HMAC_SECRETS konfigurieren; keine Secrets einchecken oder loggen.
   HMAC-Pruefung nur bei validen NFC-Events und vor der Access-Entscheidung ausfuehren.
   Bei missing-signature, invalid-signature oder missing-device-secret deny mit Audit-Event schreiben und keinen Door-Command publishen.
+- Device-Simulator (Schritt 8, abgeschlossen):
+  Simulator im Namespace open-sesame.simulator getrennt vom Produktionslistener halten.
+  Start ueber clojure -M:simulate mit single, loop und load Modus.
+  NFC-Events auf devices/{device-id}/events/nfc publishen und HMAC-Signaturen ueber open-sesame.auth wiederverwenden.
+  Lasttests mit kontrollierter Rate, deterministischer Device-/Tag-Erzeugung und Abschlussmetrik umsetzen.
+  Ungueltige Signaturen nur gezielt ueber SIM_INVALID_RATIO erzeugen; keine Secrets loggen.
+  Loop-Modus ohne SIM_DURATION_SECONDS laeuft bis zum Abbruch; intern darf ein endlicher Sentinel verwendet werden, solange das CLI-Verhalten gleich bleibt.
 - Datomic-Features:
   Schema-Aenderungen explizit in resources/datomic/schema.edn pflegen und in README dokumentieren.
   Access-Whitelist in Schritt 2 ueber access.rule/* Attribute halten und in open-sesame.db kapseln.
@@ -111,6 +120,8 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Fuer Schritt-5-Aenderungen Tests fuer allow -> Audit, deny -> Audit und Audit-Query sicherstellen.
 - Fuer Schritt-6-Aenderungen Tests fuer sichere MQTT-Config plus ACL-Negativfall (fremdes Topic geblockt) sicherstellen; der Docker-basierte ACL-Test ist lokal opt-in ueber OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true.
 - Fuer Schritt-7-Aenderungen Tests fuer HMAC disabled, valid, missing, invalid und missing-device-secret sicherstellen.
+- Fuer Schritt-8-Aenderungen Tests fuer Config-Parsing, Topic-/Payload-Erzeugung, HMAC-Signatur, Lasttest-Planung, Command-Listener, Publish-Fehler und CLI-Ausgabe sicherstellen.
+- Nach Schritt-8-Aenderungen Coverage ueber scripts/test-local.sh clojure -M:coverage pruefen; open-sesame.simulator muss ebenfalls 100% Forms und 100% Lines halten.
 - Tests, die erwartete Warn-/Fehlerpfade ausloesen (z.B. Datomic nicht initialisiert), sollen dies im Testnamen klar machen und erwartbare Logs nach Moeglichkeit im Test stummschalten.
 - Tests nur als e2e benennen, wenn sie den echten End-to-End-Pfad mit realen Integrationsgrenzen ausueben; bei gemockten Abhaengigkeiten "process", "unit" oder "listener integration" verwenden.
 
@@ -125,6 +136,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MQTT-Default-Broker (ohne TLS): tcp://localhost:1883
 - MQTT-Secure-Listener (Schritt 6): ssl://localhost:8883
 - MQTT-Default-Topic: /devices/#
+- Device-Simulator: clojure -M:simulate single|loop|load
 - Datomic-Local-Storage: .datomic/local
 - Datomic-Default-System: open-sesame
 - Datomic-Default-DB-Name: open-sesame

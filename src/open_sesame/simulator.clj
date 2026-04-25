@@ -162,8 +162,9 @@
 (defn planned-events [{:keys [mode events-per-second duration-seconds]}]
   (case mode
     :single 1
-    :loop (when (pos? duration-seconds)
-            (long (Math/ceil (* events-per-second duration-seconds))))
+    :loop (if (pos? duration-seconds)
+            (long (Math/ceil (* events-per-second duration-seconds)))
+            Long/MAX_VALUE)
     :load (long (Math/ceil (* events-per-second duration-seconds)))))
 
 (defn interval-millis [{:keys [events-per-second]}]
@@ -223,6 +224,18 @@
 (defn- client-id []
   (str "open-sesame-simulator-" (System/currentTimeMillis)))
 
+(defn- make-client [broker-uri client-id]
+  (MqttClient. broker-uri client-id (MemoryPersistence.)))
+
+(defn- current-time-millis []
+  (System/currentTimeMillis))
+
+(defn- sleep! [millis]
+  (Thread/sleep millis))
+
+(defn- add-shutdown-hook! [f]
+  (.addShutdownHook (Runtime/getRuntime) (Thread. f)))
+
 (defn- mqtt-message [payload qos]
   (doto (MqttMessage. (.getBytes payload StandardCharsets/UTF_8))
     (.setQos qos)
@@ -257,26 +270,24 @@
      :payload payload}))
 
 (defn run-simulation! [cfg]
-  (let [client (MqttClient. (:broker-uri cfg) (client-id) (MemoryPersistence.))
+  (let [client (make-client (:broker-uri cfg) (client-id))
         commands-received (atom 0)
         sent (atom 0)
         publish-failed (atom 0)
         running? (atom true)
-        started-at (System/currentTimeMillis)
+        started-at (current-time-millis)
         max-events (planned-events cfg)
         interval-ms (interval-millis cfg)]
     (.connect client (connect-options cfg))
     (subscribe-commands! client cfg commands-received)
-    (.addShutdownHook (Runtime/getRuntime)
-                      (Thread. #(reset! running? false)))
+    (add-shutdown-hook! #(reset! running? false))
     (log/info "Simulator started"
               (select-keys cfg [:mode :broker-uri :qos :device-id :device-count
                                 :tag-id :tag-count :events-per-second
                                 :duration-seconds :invalid-ratio
                                 :command-listen-enabled?]))
     (loop [idx 0]
-      (when (and @running?
-                 (or (nil? max-events) (< idx max-events)))
+      (when (and @running? (< idx max-events))
         (let [result (try
                        (publish-event! client cfg (event-for-index cfg idx))
                        {:ok? true}
@@ -286,10 +297,10 @@
           (if (:ok? result)
             (swap! sent inc)
             (swap! publish-failed inc)))
-        (when (or (nil? max-events) (< (inc idx) max-events))
-          (Thread/sleep interval-ms))
+        (when (< (inc idx) max-events)
+          (sleep! interval-ms))
         (recur (inc idx))))
-    (let [stopped-at (System/currentTimeMillis)
+    (let [stopped-at (current-time-millis)
           result (summary {:started-at started-at
                            :stopped-at stopped-at
                            :sent @sent

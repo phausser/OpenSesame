@@ -12,6 +12,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Persistentes Audit-Log in Datomic (Schritt 5) fuer allow/deny-Nachvollziehbarkeit
 - MQTT Security Baseline in Schritt 6 abgeschlossen (TLS, allow_anonymous=false, ACL/Credentials)
 - Message-Authentizitaet in Schritt 7 abgeschlossen (HMAC-SHA256 pro Device)
+- Device-Simulator und kontrollierter Lasttest-Modus in Schritt 8 abgeschlossen
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -28,6 +29,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - REPL: clojure -M:dev:nrepl
 - App starten: clojure -M:run
 - App mit Port: PORT=8080 clojure -M:run
+- Device-Simulator: clojure -M:simulate single|loop|load
 - Lint: clojure -M:lint
 - Lokale Tests mit MQTT-Broker: scripts/test-local.sh
 - Lokale Coverage mit MQTT-Broker: scripts/test-local.sh clojure -M:coverage
@@ -40,6 +42,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Server-Lifecycle in open-sesame.core belassen.
 - MQTT-Logik in open-sesame.mqtt kapseln.
 - HMAC-Signaturbildung und -Validierung in open-sesame.auth kapseln.
+- Device-Simulator und Lasttest-Logik in open-sesame.simulator kapseln.
 - Datomic-Logik in open-sesame.db kapseln.
 - Bestehende Namespace-Struktur (open-sesame.*) beibehalten.
 
@@ -86,6 +89,16 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Normale lokale MQTT-Integrationstests starten keinen Broker im Testprozess. Verwende scripts/test-local.sh; es startet einen temporaeren Mosquitto-Testbroker, setzt MQTT_BROKER_URI=tcp://127.0.0.1:1883 und MQTT_TLS_ENABLED=false und entfernt den Container nach dem Lauf.
 - Der ACL-Negativtest darf weiterhin einen separaten Docker-Mosquitto mit Password-File und ACLs starten, ist lokal aber opt-in ueber OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true.
 
+## Device-Simulator-Richtlinien
+- Simulator-Code im Namespace open-sesame.simulator getrennt vom Produktionslistener halten.
+- Start ueber clojure -M:simulate mit single, loop und load Modus.
+- NFC-Events auf devices/{device-id}/events/nfc publishen.
+- HMAC-Signaturen ueber open-sesame.auth wiederverwenden.
+- Lasttests mit kontrollierter Rate, deterministischer Device-/Tag-Erzeugung und Abschlussmetrik umsetzen.
+- Ungueltige Signaturen nur gezielt ueber SIM_INVALID_RATIO erzeugen.
+- Loop-Modus ohne SIM_DURATION_SECONDS laeuft bis zum Abbruch; interne Sentinels sind ok, solange das CLI-Verhalten gleich bleibt.
+- Secrets aus SIM_HMAC_SECRET, MQTT_PASSWORD oder anderen Env-Variablen nicht loggen.
+
 ## Datomic-Richtlinien
 - Lokale Konfiguration ueber DATOMIC_STORAGE_DIR, DATOMIC_SYSTEM, DATOMIC_DB_NAME.
 - Schema in resources/datomic/schema.edn pflegen und beim Start transacten.
@@ -111,12 +124,15 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Fuer Schritt-5-Aenderungen mindestens Tests fuer allow -> Audit, deny -> Audit und Query der letzten Audit-Events sicherstellen.
 - Fuer Schritt-6-Aenderungen mindestens Tests fuer sichere MQTT-Config und ACL-Negativfall (fremdes Topic geblockt) sicherstellen.
 - Fuer Schritt-7-Aenderungen mindestens Tests fuer HMAC disabled, valid, missing, invalid und missing-device-secret sicherstellen.
+- Fuer Schritt-8-Aenderungen mindestens Tests fuer Config-Parsing, Topic-/Payload-Erzeugung, HMAC-Signatur, Lasttest-Planung, Command-Listener, Publish-Fehler und CLI-Ausgabe sicherstellen.
+- Nach Schritt-8-Aenderungen Coverage ueber scripts/test-local.sh clojure -M:coverage pruefen; open-sesame.simulator muss ebenfalls 100% Forms und 100% Lines halten.
 - Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI soll fehlendes Docker fuer relevante Integrationstests fehlschlagen.
 - Tests, die erwartete Warn-/Fehlerpfade pruefen (z.B. Datomic nicht initialisiert), im Namen klar als Fallback-/Fehlerpfad benennen und erwartbare Logs moeglichst stummschalten.
 - Tests nur als e2e benennen, wenn sie echte Integrationsgrenzen ohne zentrale Mocks ausueben; bei gemockter Persistenz oder Entscheidung passend als Unit-/Process-/Listener-Test benennen.
 
 ## Schrittgrenzen
 - Schritt 7 und Schritt 8 nicht vermischen: Schritt 7 ist abgeschlossen; Device-Simulatoren gehoeren erst zu Schritt 8.
+- Schritt-8-Aenderungen duerfen den Produktionslistener nicht als Nebenprodukt umbauen.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.
