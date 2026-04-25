@@ -7,7 +7,8 @@
             [open-sesame.e2e-mqtt-test]
             [open-sesame.e2e-mqtt-logging-test]
             [open-sesame.handler-test]
-            [open-sesame.mqtt-test])
+            [open-sesame.mqtt-test]
+            [open-sesame.simulator-test])
   (:gen-class))
 
 (defn -main [& _args]
@@ -19,6 +20,7 @@
                    'open-sesame.e2e-mqtt-test
                    'open-sesame.e2e-mqtt-logging-test
                    'open-sesame.handler-test
-                   'open-sesame.mqtt-test)]
+                   'open-sesame.mqtt-test
+                   'open-sesame.simulator-test)]
     (shutdown-agents)
     (System/exit (if (pos? (+ fail error)) 1 0))))

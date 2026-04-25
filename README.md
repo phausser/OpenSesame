@@ -264,6 +264,64 @@ Bei aktiviertem HMAC gilt:
 
 Bei `MQTT_HMAC_ENABLED=false` bleibt der bisherige NFC-Flow unveraendert.
 
+### Device-Simulator und Lasttest (MVP Schritt 8)
+
+Der Simulator ist ein CLI-Werkzeug fuer lokale NFC-Tests und kontrollierte Lasttests. Er publiziert auf
+`devices/{device-id}/events/nfc` und kann Payloads mit derselben HMAC-Signatur erzeugen, die das Backend in Schritt 7 prueft.
+
+Startmodi:
+
+- `single`: sendet genau ein NFC-Event
+- `loop`: sendet wiederholt Events fuer ein Device; ohne `SIM_DURATION_SECONDS` bis zum Abbruch per Ctrl-C
+- `load`: erzeugt eine kontrollierte Event-Rate ueber mehrere simulierte Devices und Tags
+
+Beispiel fuer ein einzelnes gueltiges Event:
+
+```bash
+SIM_DEVICE_ID=front-door \
+SIM_TAG_ID=tag-123 \
+SIM_HMAC_SECRET=front-door-hmac-secret \
+clojure -M:simulate single
+```
+
+Beispiel fuer einen Lasttest mit 10 simulierten Devices, 100 Events/Sekunde und 60 Sekunden Laufzeit:
+
+```bash
+SIM_DEVICE_ID=door \
+SIM_TAG_ID=tag \
+SIM_HMAC_SECRET=load-test-secret \
+SIM_DEVICE_COUNT=10 \
+SIM_TAG_COUNT=100 \
+SIM_EVENTS_PER_SECOND=100 \
+SIM_DURATION_SECONDS=60 \
+clojure -M:simulate load
+```
+
+Gezielt ungueltige Signaturen koennen ueber `SIM_INVALID_RATIO` erzeugt werden. `0.1` bedeutet, dass ca. 10 Prozent der Events
+eine falsche Signatur enthalten:
+
+```bash
+SIM_HMAC_SECRET=front-door-hmac-secret \
+SIM_INVALID_RATIO=0.1 \
+clojure -M:simulate load
+```
+
+Optional kann der Simulator Door-Commands abonnieren und in der Abschlussmetrik zaehlen:
+
+```bash
+SIM_COMMAND_LISTEN_ENABLED=true clojure -M:simulate single
+```
+
+Konfigurierbare Variablen:
+
+- MQTT-Verbindung: `MQTT_BROKER_URI`, `MQTT_TLS_ENABLED`, `MQTT_CA_CERT_PATH`, `MQTT_USERNAME`, `MQTT_PASSWORD`
+- Simulator-Basis: `SIM_MODE`, `SIM_DEVICE_ID`, `SIM_TAG_ID`, `SIM_HMAC_SECRET`, `SIM_QOS`
+- Lasttest: `SIM_DEVICE_COUNT`, `SIM_TAG_COUNT`, `SIM_EVENTS_PER_SECOND`, `SIM_DURATION_SECONDS`, `SIM_INVALID_RATIO`
+- Command-Listener: `SIM_COMMAND_LISTEN_ENABLED`
+
+Am Ende gibt das Tool eine JSON-Zusammenfassung mit `sent`, `publish-failed`, `commands-received`, `duration-ms` und effektiver
+`events-per-second` aus. Secrets werden nicht geloggt.
+
 ### Linter ausführen
 
 ```bash
@@ -343,6 +401,7 @@ open-sesame/
 │   ├── db.clj                # Datomic-Lifecycle, MQTT-Persistenz & Access-Regeln
 │   ├── decision.clj          # Decision Engine (allow|deny)
 │   ├── mqtt.clj              # MQTT-Listener & Logging
+│   ├── simulator.clj         # CLI-Simulator fuer NFC-Events und Lasttests
 │   ├── router.clj            # reitit-Routing
 │   └── handler.clj           # Request-Handler
 ├── resources/
