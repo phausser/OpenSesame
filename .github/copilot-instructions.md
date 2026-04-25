@@ -10,7 +10,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Access-Whitelist in Datomic (Schritt 2) fuer Device/Tag-Autorisierung
 - Door-Command-Publish in MQTT (Schritt 4) fuer allow-Entscheidungen
 - Persistentes Audit-Log in Datomic (Schritt 5) fuer allow/deny-Nachvollziehbarkeit
-- MQTT Security Baseline in Schritt 6 aktiv (TLS, allow_anonymous=false, ACL/Credentials)
+- MQTT Security Baseline in Schritt 6 abgeschlossen (TLS, allow_anonymous=false, ACL/Credentials)
 - Einstiegspunkt: open-sesame.core
 
 ## Technologie-Stack
@@ -71,7 +71,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Publish-Fehler duerfen den Listener nicht abbrechen; Retry/Fallback klar loggen.
 - In Schritt 4 hoechstens begrenzte Retries einsetzen; aktueller Standard sind 2 Versuche total.
 - In Schritt 5 bei validen NFC-Entscheidungen (allow und deny) ein Audit-Event persistieren.
-- In Schritt 6 Broker-Sicherheitsbaseline beibehalten: TLS-Listener, allow_anonymous=false, Password-File und ACL aktiv.
+- Ab Schritt 6 Broker-Sicherheitsbaseline beibehalten: TLS-Listener, allow_anonymous=false, Password-File und ACL aktiv.
 - ACLs fuer Devices strikt auf eigene Topic-Praefixe halten (events schreiben, commands lesen).
 - Backend-Rolle in ACLs nur fuer notwendige Topics freigeben (events lesen, commands schreiben).
 - Docker-/Broker-Integrationstests nicht mit festen Sleeps stabilisieren; echte Readiness pruefen, z.B. erfolgreichen MQTT-Connect mit passenden Credentials.
@@ -108,7 +108,7 @@ Diese Regeln helfen dabei, Aenderungen in diesem Repository klein, sicher und ko
 - Tests nur als e2e benennen, wenn sie echte Integrationsgrenzen ohne zentrale Mocks ausueben; bei gemockter Persistenz oder Entscheidung passend als Unit-/Process-/Listener-Test benennen.
 
 ## Schrittgrenzen
-- Schritt 6 und Schritt 7 nicht vermischen: in Schritt 6 nur Broker-TLS/ACL/Credentials, keine HMAC-Signaturvalidierung vorziehen.
+- Schritt 6 und Schritt 7 nicht vermischen: Schritt 6 ist abgeschlossen; HMAC-Signaturvalidierung gehoert erst zu Schritt 7.
 
 ## Dependency-Aenderungen
 - Dependencies nur in deps.edn aendern.

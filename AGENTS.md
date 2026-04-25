@@ -19,7 +19,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - MVP Schritt 2 aktiv: Access-Whitelist in Datomic fuer Device/Tag-Autorisierung
 - MVP Schritt 4 aktiv: Door-Command-Publish bei allow-Entscheidungen
 - MVP Schritt 5 aktiv: Persistentes Audit-Log fuer NFC-Entscheidungen (allow/deny)
-- MVP Schritt 6 aktiv: MQTT Security Baseline (TLS, allow_anonymous=false, per-device ACL/Credentials)
+- MVP Schritt 6 abgeschlossen: MQTT Security Baseline (TLS, allow_anonymous=false, per-device ACL/Credentials)
 
 ## Quellstruktur
 - src/open_sesame/core.clj: Start, Stop, Main, Server-Lifecycle
@@ -60,7 +60,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
   Bei validen NFC-Entscheidungen (allow/deny) Audit-Event unveraenderlich in Datomic persistieren.
   Audit-Felder ueber audit.event/* halten und fuer API-Abfragen in open-sesame.db kapseln.
   Bestehenden Endpunkt /api/audit fuer letzte Events konsistent halten (limit, Struktur).
-- MQTT Security Baseline (Schritt 6):
+- MQTT Security Baseline (Schritt 6, abgeschlossen):
   Broker mit TLS-Listener und allow_anonymous=false betreiben.
   Credentials ueber Password-File und Topic-Rechte ueber ACLs steuern.
   Device-Rolle nur auf eigene Topics begrenzen (events write, commands read).
@@ -85,7 +85,7 @@ Dieses Dokument beschreibt Arbeitsregeln fuer menschliche und KI-Agenten in dies
 - Docker-basierte Tests duerfen lokal uebersprungen werden, wenn Docker fehlt; in CI muss fehlendes Docker ein Fehler sein, wenn der Test fuer die CI-Abdeckung relevant ist.
 - Keine Vermischung von Schritt 2 und Schritt 3: keine Entscheidungsgruende allow/deny im Datomic-Layer vorziehen.
 - Keine Vermischung von Schritt 4 und Schritt 5: in Schritt 4 kein vollstaendiges Audit-/Command-Log-Schema vorziehen.
-- Keine Vermischung von Schritt 6 und Schritt 7: in Schritt 6 keine HMAC-Signaturvalidierung vorziehen.
+- Keine Vermischung von abgeschlossenem Schritt 6 und Schritt 7: HMAC-Signaturvalidierung gehoert erst zu Schritt 7.
 
 ## Validierung vor Abschluss
 - clojure -M:lint ausfuehren

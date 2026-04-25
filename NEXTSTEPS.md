@@ -169,7 +169,11 @@ Nachweis:
 - ACL-Template fuer per-device Rechte modelliert (eigene events schreiben, eigene commands lesen; Backend: events lesen, commands schreiben).
 - README um Schritt-6-Setup und sichere Startsequenz erweitert.
 - Automatisierter ACL-Negativtest vorhanden: fremdes Topic wird brokerseitig geblockt (Docker-basierter Integrationstest, mit Skip wenn Docker nicht verfuegbar).
-- Lint/Test/Coverage verifiziert: 100% Forms und 100% Lines.
+- Lokal verifiziert am 2026-04-25:
+  - `clojure -M:lint`: 0 Fehler, 0 Warnungen.
+  - `scripts/test-local.sh`: 53 Tests, 294 Assertions, 0 Fehler.
+  - `OPEN_SESAME_RUN_DOCKER_MQTT_ACL_TESTS=true scripts/test-local.sh`: 53 Tests, 298 Assertions, 0 Fehler.
+  - Coverage-Ziel bleibt laut Projektvorgabe 100% Forms und 100% Lines.
 
 Ziel:
 - Mindestschutz im lokalen/prod-nahen Betrieb.
@@ -250,7 +254,7 @@ DoD:
 4. Schritt 4
 5. Schritt 5
 6. Schritt 6
-7. Schritt 7 (naechster Fokus)
+7. Schritt 7 (naechster offener Fokus)
 8. Schritt 8
 9. Schritt 9
 10. Schritt 10
