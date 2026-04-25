@@ -18,5 +18,5 @@
                    'open-sesame.e2e-mqtt-logging-test
                    'open-sesame.handler-test
                    'open-sesame.mqtt-test)]
-    (when (pos? (+ fail error))
-      (System/exit 1))))
+    (shutdown-agents)
+    (System/exit (if (pos? (+ fail error)) 1 0))))
