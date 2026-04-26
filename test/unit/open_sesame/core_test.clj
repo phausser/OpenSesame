@@ -15,6 +15,33 @@
   (with-redefs [core/getenv (constantly "abc")]
     (is (nil? (#'core/env-port)))))
 
+(deftest mqtt-startup-required-parses-env-with-safe-default
+  (with-redefs [core/getenv (constantly "true")]
+    (is (true? (#'core/mqtt-startup-required?))))
+  (with-redefs [core/getenv (constantly "YES")]
+    (is (true? (#'core/mqtt-startup-required?))))
+  (with-redefs [core/getenv (constantly "false")]
+    (is (false? (#'core/mqtt-startup-required?))))
+  (with-redefs [core/getenv (constantly nil)]
+    (is (false? (#'core/mqtt-startup-required?)))))
+
+(deftest start-mqtt-continues-when-broker-is-unavailable-by-default
+  (with-redefs [core/getenv (constantly nil)
+                mqtt/start! (fn []
+                              (throw (java.net.ConnectException. "Connection refused")))]
+    (is (false? (#'core/start-mqtt!)))))
+
+(deftest start-mqtt-rethrows-when-startup-is-required
+  (with-redefs [core/getenv (fn [k]
+                              (case k
+                                "MQTT_STARTUP_REQUIRED" "true"
+                                nil))
+                mqtt/start! (fn []
+                              (throw (java.net.ConnectException. "Connection refused")))]
+    (is (thrown-with-msg? java.net.ConnectException
+                          #"Connection refused"
+                          (#'core/start-mqtt!)))))
+
 (deftest start-uses-explicit-port
   (let [calls (atom [])
         fake-server (Server.)]

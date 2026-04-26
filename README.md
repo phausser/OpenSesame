@@ -32,7 +32,9 @@ clojure -M:run
 PORT=8080 clojure -M:run
 ```
 
-Beim Start verbindet sich die App zusätzlich mit einem MQTT-Broker und subscribed auf `/devices/#`.
+Beim Start versucht die App zusätzlich, sich mit einem MQTT-Broker zu verbinden und auf `/devices/#` zu subscriben.
+Wenn der Broker lokal nicht erreichbar ist, startet der HTTP-Server weiter und der MQTT-Listener bleibt inaktiv.
+Setze `MQTT_STARTUP_REQUIRED=true`, wenn ein fehlgeschlagener MQTT-Start den gesamten App-Start abbrechen soll.
 Eingehende Nachrichten werden als JSON geparst und im Server-Log ausgegeben.
 Bei ungültigem JSON wird eine Warnung mit Roh-Payload geloggt.
 Zusätzlich werden MQTT-Nachrichten in einer lokalen Datomic-Datenbank gespeichert.
@@ -63,6 +65,7 @@ Optional konfigurierbar per Umgebungsvariablen:
 - `MQTT_HMAC_SECRETS` (Format: `device-id:secret,device-id:secret`; nur relevant bei HMAC)
 - `MQTT_QOS` (Standard: `0`, erlaubt: `0`, `1`, `2`)
 - `MQTT_IGNORE_RETAINED` (Standard: `false`; akzeptiert z. B. `true`, `1`, `yes`)
+- `MQTT_STARTUP_REQUIRED` (Standard: `false`; bei `true` bricht der Serverstart ab, wenn MQTT nicht erreichbar ist)
 - `DATOMIC_STORAGE_DIR` (Standard: `.datomic/local`)
 - `DATOMIC_SYSTEM` (Standard: `open-sesame`)
 - `DATOMIC_DB_NAME` (Standard: `open-sesame`)
@@ -203,6 +206,14 @@ cd docker
 docker compose up mosquitto
 ```
 
+Oder bequemer aus dem Repo-Root:
+
+```bash
+scripts/start-local-mqtt.sh
+```
+
+Das Skript erzeugt fehlende lokale Security-Artefakte mit sicheren Dev-Defaults und startet nur den Mosquitto-Service.
+
 Das Backend verbindet sich dann z. B. so gegen den sicheren Listener:
 
 ```bash
@@ -323,6 +334,43 @@ Konfigurierbare Variablen:
 
 Am Ende gibt das Tool eine JSON-Zusammenfassung mit `sent`, `publish-failed`, `commands-received`, `duration-ms` und effektiver
 `events-per-second` aus. Secrets werden nicht geloggt.
+
+### Docker-Compose-Stack (MVP Schritt 9)
+
+Der lokale MVP-Stack kann mit einem Kommando gestartet werden:
+
+```bash
+docker compose -f docker/docker-compose.yml up --build
+```
+
+Der Stack enthaelt:
+
+- `mosquitto-init`: erzeugt lokale Dev-Zertifikate, Passwortdatei und ACL aus den ENV-Werten
+- `mosquitto`: sicherer MQTT-Broker mit TLS auf `localhost:8883`
+- `backend`: Clojure-App auf `localhost:3000` mit Docker-Healthcheck gegen `/api/health`
+- `datomic-data`: persistentes Volume fuer Datomic Local
+
+Ohne weitere Konfiguration nutzt Compose sichere lokale Beispielwerte fuer `front-door`, `side-door` und den Backend-User.
+Eigene Werte koennen ueber eine ENV-Datei gesetzt werden:
+
+```bash
+cp .env.example .env
+docker compose --env-file .env -f docker/docker-compose.yml up --build
+```
+
+Die erzeugten Security-Artefakte bleiben lokal und werden nicht eingecheckt:
+
+- `docker/mosquitto/certs/ca.crt`
+- `docker/mosquitto/certs/server.crt`
+- `docker/mosquitto/certs/server.key`
+- `docker/mosquitto/config/passwords`
+- `docker/mosquitto/config/mosquitto.acl`
+
+Healthcheck:
+
+```bash
+curl http://localhost:3000/api/health
+```
 
 ### Linter ausführen
 

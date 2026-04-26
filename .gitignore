@@ -22,5 +22,6 @@ target/
 .datomic/
 
 !/docker/mosquitto/bootstrap-dev-security.sh
+!/docker/mosquitto/init-dev-security.sh
 !/docker/mosquitto/config/mosquitto.acl.template
 !/docker/mosquitto/certs/.gitkeep

@@ -11,8 +11,8 @@ Dieses Dokument beschreibt kleine, umsetzbare Schritte, um den aktuellen Stand a
 
 ## Status-Startpunkt (Kurz)
 - Vorhanden: MQTT Ingest, JSON Parsing, Persistenz in Datomic, API fuer geloggte Nachrichten.
-- Erreicht: Decision Engine (allow|deny), Audit-Log, MQTT Security Baseline und Message-Authentizitaet im NFC-Flow.
-- Fehlend fuer MVP: Device-Simulator als separater Baustein, Compose-Stack ohne Handarbeit.
+- Erreicht: NFC-Vertrag, Access-Whitelist, Decision Engine, Door-Command-Publish, Audit-Log, MQTT Security Baseline, Message-Authentizitaet und Device-Simulator.
+- Naechster Fokus fuer MVP: Abschluss-MVP-Checkliste gegen LEVELS.md.
 
 ## Schritt 1: Topic-Vertrag und Event-Normalisierung
 Status:
@@ -221,6 +221,18 @@ DoD:
 - Feature per ENV schaltbar (MVP pragmatisch).
 
 ## Schritt 8: 10-Device-Simulator als eigener Baustein
+Status:
+- Erledigt.
+
+Nachweis:
+- Namespace `open-sesame.simulator` als separater CLI-Baustein vorhanden.
+- Start ueber `clojure -M:simulate single|loop|load`.
+- Simulator erzeugt NFC-Events auf `devices/{device-id}/events/nfc` und kann HMAC-Signaturen bilden.
+- Lasttest-Parameter fuer Device-/Tag-Anzahl, Events pro Sekunde, Dauer und Invalid-Signature-Ratio sind per ENV konfigurierbar.
+- Optionaler Command-Listener zaehlt empfangene Door-Commands in der Abschlussmetrik.
+- README dokumentiert Modi, ENV und Beispielaufrufe.
+- Coverage verifiziert: 100% Forms und 100% Lines fuer `open-sesame.simulator`.
+
 Ziel:
 - Reproduzierbarer Last-/Flow-Test ausserhalb von Unit-Tests.
 
@@ -235,6 +247,17 @@ DoD:
 - End-to-end Nachweis: Events + Entscheidungen + Commands.
 
 ## Schritt 9: Compose-Stack ohne Handarbeit
+Status:
+- Erledigt.
+
+Nachweis:
+- `Dockerfile` fuer das Backend vorhanden.
+- `docker/docker-compose.yml` startet Mosquitto, Backend und ein persistentes Datomic-Volume.
+- `mosquitto-init` erzeugt lokale Dev-Zertifikate, Password-File und ACL vor dem Broker-Start.
+- `.env.example` dokumentiert lokale Beispielwerte fuer Broker, Backend, HMAC und Datomic.
+- Backend-Container nutzt `/api/health` als Docker-Healthcheck.
+- README dokumentiert den Ein-Kommando-Start.
+
 Ziel:
 - "Keine manuelle Konfiguration notwendig" praktisch erreichen.
 
@@ -272,9 +295,9 @@ DoD:
 5. Schritt 5
 6. Schritt 6
 7. Schritt 7
-8. Schritt 8 (naechster offener Fokus)
+8. Schritt 8
 9. Schritt 9
-10. Schritt 10
+10. Schritt 10 (naechster offener Fokus)
 
 ## Pro Schritt Mindest-Validierung
 - clojure -M:lint

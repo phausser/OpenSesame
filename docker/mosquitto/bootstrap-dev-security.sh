@@ -99,7 +99,7 @@ generate_certs() {
     -subj "/CN=localhost" >/dev/null 2>&1
 
   cat > "$CERT_DIR/server-ext.cnf" <<'EOF'
-subjectAltName=DNS:localhost,IP:127.0.0.1
+subjectAltName=DNS:mosquitto,DNS:localhost,IP:127.0.0.1
 extendedKeyUsage=serverAuth
 EOF
 

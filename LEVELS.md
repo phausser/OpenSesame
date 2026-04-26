@@ -6,8 +6,12 @@
 - Schritt 3 erreicht: Decision Engine aktiv (allow|deny + reason) fuer valide NFC-Events.
 - Schritt 4 erreicht: Door-Command-Publish auf devices/{device-id}/commands/door bei allow inkl. Retry/Fallback.
 - Schritt 5 erreicht: Persistentes Audit-Log in Datomic aktiv inkl. /api/audit.
+- Schritt 6 erreicht: MQTT Security Baseline mit TLS, deaktiviertem Anonymous-Zugriff und ACLs pro Device.
+- Schritt 7 erreicht: HMAC-SHA256-Validierung fuer valide NFC-Events.
+- Schritt 8 erreicht: Clojure-Device-Simulator fuer Single-, Loop- und Load-Modus.
+- Schritt 9 erreicht: Docker-Compose-Stack fuer Mosquitto, Backend und persistentes Datomic-Volume mit automatischer lokaler Dev-Security-Initialisierung.
 - Teststatus: Suite gruen, Coverage 100% Forms und 100% Lines.
-- Naechster Fokus fuer MVP: Schritt 6 MQTT Security Baseline (TLS, allow_anonymous false, per-device ACLs).
+- Naechster Fokus fuer MVP: Schritt 10 Abschluss-MVP-Checkliste gegen dieses Zielbild.
 
 ## MVP (Minimum Viable Product)
 - Das System muss laufen und sicher sein

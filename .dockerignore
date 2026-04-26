@@ -1,0 +1,15 @@
+.clj-kondo/
+.cpcache/
+.datomic/
+.git/
+.lsp/
+.nrepl-history
+.nrepl-port
+.vscode/
+target/
+
+docker/mosquitto/certs/
+docker/mosquitto/config/mosquitto.acl
+docker/mosquitto/config/passwords
+docker/mosquitto/data/
+docker/mosquitto/log/
