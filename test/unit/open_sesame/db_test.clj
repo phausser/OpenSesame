@@ -250,6 +250,49 @@
                       (throw (ex-info "boom" {})))]
     (is (false? (db/is-authorized? "door-1" "tag-1")))))
 
+(deftest access-rule-active-flags-handles-no-conn-invalid-input-hit-miss-and-query-failure
+  (is (= [] (db/access-rule-active-flags "door-1" "tag-1")))
+
+  (reset! db/conn :conn)
+  (let [db-called (atom 0)
+        q-called (atom 0)]
+    (with-redefs [d/db (fn [_]
+                         (swap! db-called inc)
+                         :db)
+                  d/q (fn [_]
+                        (swap! q-called inc)
+                        [[true]])]
+      (is (= [] (db/access-rule-active-flags "" "tag-1")))
+      (is (= [] (db/access-rule-active-flags "door-1" "   ")))
+      (is (= [] (db/access-rule-active-flags nil "tag-1")))
+      (is (= [] (db/access-rule-active-flags "door-1" nil)))
+      (is (zero? @db-called))
+      (is (zero? @q-called))))
+
+  (let [query-seen (atom nil)]
+    (with-redefs [d/db (fn [_] :db)
+                  d/q (fn [query-map]
+                        (reset! query-seen query-map)
+                        [[true] [false]])]
+      (is (= [true false] (db/access-rule-active-flags "door-1" "tag-1")))
+      (is (= '[:find ?active
+               :in $ ?device-id ?tag-id
+               :where
+               [?rule :access.rule/device-id ?device-id]
+               [?rule :access.rule/tag-id ?tag-id]
+               [?rule :access.rule/active ?active]]
+             (:query @query-seen)))
+      (is (= [:db "door-1" "tag-1"] (:args @query-seen)))))
+
+  (with-redefs [d/db (fn [_] :db)
+                d/q (fn [_] [])]
+    (is (= [] (db/access-rule-active-flags "door-1" "tag-1"))))
+
+  (with-redefs [d/db (fn [_] :db)
+                d/q (fn [& _]
+                      (throw (ex-info "boom" {})))]
+    (is (= [] (db/access-rule-active-flags "door-1" "tag-1")))))
+
 (deftest create-access-rule-handles-no-conn-active-flags-invalid-input-and-failure
   (is (false? (db/create-access-rule! "door-1" "tag-1")))
 

@@ -12,6 +12,9 @@
       (assoc base-result
              :decision :allow
              :reason :authorized)
-      (assoc base-result
-             :decision :deny
-             :reason :not-authorized))))
+      (let [active-flags (db/access-rule-active-flags device-id tag-id)]
+        (assoc base-result
+               :decision :deny
+               :reason (if (seq active-flags)
+                         :inactive-rule
+                         :no-matching-rule))))))

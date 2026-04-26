@@ -148,6 +148,30 @@
       (log/warn "Skipping authorization query because Datomic is not initialized")
       false)))
 
+(defn access-rule-active-flags [device-id tag-id]
+  (if-let [connection @conn]
+    (if (and (valid-id? device-id) (valid-id? tag-id))
+      (try
+        (let [rows (d/q {:query '[:find ?active
+                                  :in $ ?device-id ?tag-id
+                                  :where
+                                  [?rule :access.rule/device-id ?device-id]
+                                  [?rule :access.rule/tag-id ?tag-id]
+                                  [?rule :access.rule/active ?active]]
+                         :args [(d/db connection) device-id tag-id]})]
+          (mapv first rows))
+        (catch Exception ex
+          (log/error ex "Failed to query access rule facts"
+                     {:device-id device-id :tag-id tag-id})
+          []))
+      (do
+        (log/warn "Skipping access rule facts query because inputs are invalid"
+                  {:device-id device-id :tag-id tag-id})
+        []))
+    (do
+      (log/warn "Skipping access rule facts query because Datomic is not initialized")
+      [])))
+
 (defn create-access-rule!
   ([device-id tag-id]
    (create-access-rule! device-id tag-id true))

@@ -555,7 +555,8 @@
                   db/store-audit-event! (fn [ev]
                                           (swap! audit-stored conj ev)
                                           true)
-                  db/is-authorized? (fn [_ _] true)]
+                  db/is-authorized? (fn [_ _] true)
+                  db/access-rule-active-flags (fn [_ _] [])]
       (mqtt/process-message! {:msg-topic "devices/audit-door/events/nfc"
                               :qos 1
                               :retained? false

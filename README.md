@@ -119,10 +119,12 @@ Bei validen NFC-Events trifft das Backend jetzt eine explizite Entscheidung.
 Die Entscheidung nutzt intern `is-authorized?` aus dem Datomic-Layer.
 
 - `:allow` -> reason `:authorized`
-- `:deny` -> reason `:not-authorized`
+- `:deny` -> reason `:inactive-rule`, wenn nur inaktive passende Regeln existieren
+- `:deny` -> reason `:no-matching-rule`, wenn keine passende Regel existiert
 
-Bei `:allow` wird der Entscheidungs-Record als strukturierte Rueckgabe erzeugt (Vorbereitung fuer Command-Publish in Schritt 4).
-Bei `:deny` erfolgt ein Audit-Log als Warnung.
+Die DB-Schicht liefert dafuer nur Regel-Fakten; die fachlichen Entscheidungsgruende werden in der Decision Engine gebildet.
+Bei `:allow` wird der Entscheidungs-Record als strukturierte Rueckgabe erzeugt und der Door-Command-Publish angestossen.
+Bei `:deny` wird kein Door-Command publiziert.
 
 Die Decision Engine ist im Namespace `open-sesame.decision` gekapselt und wird im NFC-Flow von `open-sesame.mqtt/process-message!` aufgerufen.
 
@@ -153,7 +155,7 @@ Neue Schema-Felder unter `audit.event/*`:
 - `audit.event/event-timestamp` (String) – urspruenglicher Timestamp aus dem NFC-Payload
 - `audit.event/received-at` (Instant) – Server-Empfangszeitpunkt
 - `audit.event/decision` (String: `"allow"` oder `"deny"`)
-- `audit.event/reason` (String: z. B. `"authorized"` oder `"not-authorized"`)
+- `audit.event/reason` (String: z. B. `"authorized"`, `"inactive-rule"` oder `"no-matching-rule"`)
 - `audit.event/source-topic` (String) – MQTT-Topic des eingehenden Events
 - `audit.event/correlation-id` (String) – Verbindung zum Door-Command
 - `audit.event/decided-at` (String, ISO-8601) – Zeitpunkt der Entscheidung
